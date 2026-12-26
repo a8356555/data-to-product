@@ -1,0 +1,5 @@
+# 讀照片與 PDF（pipeline/）
+rapidocr==3.10.1
+onnxruntime==1.32.0
+# 用 AI 模型理解句子（ai/）；清洗、檢查、網頁只用標準函式庫
+anthropic==2.25.0

@@ -1,0 +1,216 @@
+{
+ "date": "2026-12-25",
+ "python": "3.14.4",
+ "cpu": "11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz",
+ "workers": 4,
+ "payables": {
+  "before": {
+   "ok": true,
+   "seconds": 22.7,
+   "all": [
+    22.8,
+    22.7,
+    22.7
+   ],
+   "mb": 566
+  },
+  "after": {
+   "ok": true,
+   "seconds": 6.0,
+   "all": [
+    6.2,
+    6.0,
+    6.0
+   ],
+   "mb": 625
+  },
+  "same_output": true,
+  "same_database": true
+ },
+ "shop": {
+  "before": {
+   "ok": true,
+   "seconds": 25.0,
+   "all": [
+    25.0,
+    26.8,
+    24.5
+   ],
+   "mb": 859
+  },
+  "after": {
+   "ok": true,
+   "seconds": 7.2,
+   "all": [
+    7.0,
+    7.2,
+    7.9
+   ],
+   "mb": 827
+  },
+  "same_output": true,
+  "same_database": true
+ },
+ "steps": {
+  "unzip": {
+   "ok": true,
+   "seconds": 1.5,
+   "all": [
+    1.5,
+    1.5,
+    1.5
+   ],
+   "mb": 14
+  },
+  "old_parse": {
+   "ok": true,
+   "seconds": 20.0,
+   "all": [
+    20.0,
+    20.5,
+    17.5
+   ],
+   "mb": 13
+  },
+  "parse:8192:4": {
+   "ok": true,
+   "seconds": 10.7,
+   "all": [
+    10.7,
+    10.7,
+    10.8
+   ],
+   "mb": 349
+  },
+  "parse:8192:8": {
+   "ok": true,
+   "seconds": 17.5,
+   "all": [
+    17.5,
+    17.5,
+    17.4
+   ],
+   "mb": 685
+  },
+  "parse:64:1": {
+   "ok": true,
+   "seconds": 9.2,
+   "all": [
+    9.3,
+    9.2,
+    9.1
+   ],
+   "mb": 18
+  },
+  "parse:64:2": {
+   "ok": true,
+   "seconds": 5.8,
+   "all": [
+    5.8,
+    5.8,
+    5.8
+   ],
+   "mb": 22
+  },
+  "parse:64:4": {
+   "ok": true,
+   "seconds": 4.3,
+   "all": [
+    4.2,
+    4.3,
+    4.3
+   ],
+   "mb": 30
+  },
+  "parse:64:8": {
+   "ok": true,
+   "seconds": 5.2,
+   "all": [
+    5.2,
+    5.2,
+    5.3
+   ],
+   "mb": 44
+  }
+ },
+ "whole_json": {
+  "ok": false,
+  "seconds": 8.0,
+  "all": [
+   8.0
+  ],
+  "mb": 3943
+ },
+ "scale": {
+  "0.5": {
+   "before": {
+    "ok": true,
+    "seconds": 11.9,
+    "all": [
+     11.9
+    ],
+    "mb": 305
+   },
+   "after": {
+    "ok": true,
+    "seconds": 3.5,
+    "all": [
+     3.5,
+     3.5,
+     3.5
+    ],
+    "mb": 357
+   }
+  },
+  "2": {
+   "before": {
+    "ok": true,
+    "seconds": 46.8,
+    "all": [
+     46.8
+    ],
+    "mb": 1075
+   },
+   "after": {
+    "ok": true,
+    "seconds": 13.0,
+    "all": [
+     12.8,
+     13.1,
+     13.0
+    ],
+    "mb": 1182
+   }
+  },
+  "4": {
+   "before": {
+    "ok": true,
+    "seconds": 94.2,
+    "all": [
+     94.2
+    ],
+    "mb": 2126
+   },
+   "after": {
+    "ok": true,
+    "seconds": 26.6,
+    "all": [
+     26.2,
+     26.6,
+     27.3
+    ],
+    "mb": 2325
+   }
+  }
+ },
+ "interrupted": {
+  "before": {
+   "broken": 92,
+   "times": 100
+  },
+  "after": {
+   "broken": 0,
+   "times": 100
+  }
+ }
+}

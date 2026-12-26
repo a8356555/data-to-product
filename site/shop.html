@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>網店銷售：扣掉退貨取消，實際賣多少？</title><link rel="stylesheet" href="style.css">
+<body><header><div><a href="index.html">← 三個場景</a><h1>網店銷售：扣掉退貨取消，實際賣多少？</h1><p>一家英國禮品網店的真實訂單，金額為英鎊。<span id="asof"></span></p></div><span class="tag">真實公開資料</span></header>
+<nav><button data-v="dash" class="on">儀表板</button><button data-v="clean">資料怎麼整理的</button></nav>
+<main id="dash"><section class="left"><div class="filters" id="filters"></div><div class="tiles" id="tiles"></div>
+<figure><figcaption>為什麼報表數字會不一樣？ <small id="bnote"></small></figcaption><div id="bridge"></div></figure><figure><figcaption>每月商品淨銷售 <small id="mnote"></small></figcaption><div id="month"></div></figure><div class="two"><figure><figcaption>淨銷售最高的國家（前 8）</figcaption><div id="country"></div></figure><figure><figcaption>淨銷售最高的商品（前 8）</figcaption><div id="product"></div></figure></div><figure><figcaption>退貨金額最高的商品（前 8）</figcaption><div id="refund"></div></figure><figure><figcaption>退貨找不到原訂單 <small id="more"></small></figcaption><div class="scroll"><table><thead><tr><th>日期<th>取消單號<th>國家<th>商品<th>數量<th>金額<th>狀況</tr></thead><tbody id="rows"></tbody></table></div></figure>
+</section><aside><h2>用說的或打字操作</h2><div id="log" aria-live="polite"></div>
+ <form id="ask"><input id="q" autocomplete="off" placeholder="例如：2011年德國賣多少"><button>送出</button><button type="button" id="mic" title="使用瀏覽器內建語音辨識，聲音會送到瀏覽器廠商">🎤 說話</button></form>
+ <div id="ex"></div><p class="note" id="mode"></p></aside></main>
+<main id="clean" hidden></main><div id="tip" hidden></div>
+<script src="shop-data.js"></script><script src="common.js"></script><script src="shop.js"></script></body></html>

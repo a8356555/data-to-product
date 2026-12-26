@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>檢驗紀錄：照片、PDF、表格對得起來嗎？</title><link rel="stylesheet" href="style.css">
+<body><header><div><a href="index.html">← 三個場景</a><h1>檢驗紀錄：照片、PDF、表格對得起來嗎？</h1>
+<p>食藥署邊境查驗：公開資料、檢驗照片、年報 PDF 三種來源。<span id="asof"></span></p></div><span class="tag">真實公開資料</span></header>
+<nav><button data-v="dash" class="on">儀表板</button><button data-v="clean">資料怎麼整理的</button></nav>
+<main id="dash"><section class="left">
+ <div class="filters" id="filters"></div><div class="tiles" id="tiles"></div>
+ <figure><figcaption>每月公布件數</figcaption><div id="month"></div></figure>
+ <div class="two"><figure><figcaption>產地（前 8）</figcaption><div id="origin"></div></figure>
+ <figure><figcaption>不合格原因（前 8）</figcaption><div id="reason"></div></figure></div>
+ <figure><figcaption>各國檢驗不合格率（官方年報 PDF，前 8） <small id="ratecap"></small></figcaption><div id="rate"></div></figure>
+ <figure><figcaption>明細 <small id="more"></small></figcaption><div class="scroll"><table><thead><tr><th>公布日<th>產地<th>品名<th>檢出內容<th>解析結果<th></tr></thead><tbody id="rows"></tbody></table></div></figure>
+</section>
+<aside><h2>用說的或打字操作</h2><div id="log" aria-live="polite"></div>
+ <form id="ask"><input id="q" autocomplete="off" placeholder="例如：只看今年日本的農藥殘留"><button>送出</button><button type="button" id="mic" title="使用瀏覽器內建語音辨識，聲音會送到瀏覽器廠商">🎤 說話</button></form>
+ <div id="ex"></div><p class="note" id="mode"></p></aside></main>
+<main id="clean" hidden></main><div id="tip" hidden></div>
+<script src="border-data.js"></script><script src="common.js"></script><script src="border-agent.js"></script><script src="border.js"></script></body></html>

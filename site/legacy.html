@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>採購管理系統（模擬）</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#c9c6bd;font:15px/1.4 "Noto Sans CJK TC","Microsoft JhengHei",sans-serif;color:#000}button,input{font:inherit}
+.t{background:#1b3a7a;color:#fff;padding:5px 10px;font-weight:600}.b{padding:8px 10px;border-bottom:1px solid #888;display:flex;gap:8px;align-items:center}button{background:#dedbd2;border:2px outset #eee;padding:2px 12px}input{border:2px inset #ddd;padding:2px 6px;width:190px}
+table{border-collapse:collapse;background:#fff;width:calc(100% - 20px);margin:10px}td,th{border:1px solid #999;padding:4px 8px;text-align:left}th{background:#dedbd2;font-weight:400}#w{position:fixed;left:210px;top:120px;width:560px;background:#c9c6bd;border:3px outset #eee}#w dl{display:grid;grid-template-columns:150px 1fr;gap:6px;margin:12px;background:#fff;border:2px inset #ddd;padding:12px}dd,dt{margin:0}[hidden]{display:none!important}</style>
+<body><div class="t">採購管理系統 V3.2（模擬舊系統，內容取自公開資料）</div>
+<div class="b">採購單號 <input id="q" aria-label="採購單號"><button id="go">查詢</button><button id="prev">上一頁</button><button id="next">下一頁</button><span id="p"></span></div>
+<table><thead><tr><th>採購單-項次<th>供應商<th>下單日<th></tr></thead><tbody id="r"></tbody></table>
+<div id="w" hidden><div class="t">採購單明細</div><dl id="d"></dl><div class="b"><button id="x">關閉</button><button>付款</button><button>作廢</button></div></div>
+<script src="payables-data.js"></script><script>
+const $=s=>document.querySelector(s),N=12,m=v=>v==null?"（多筆）":Math.round(v).toLocaleString(),all=AP.rows.filter(r=>r[5]<=1&&r[8]<=1).slice(0,240);let list=all,at=0;
+function draw(){$("#w").hidden=true;$("#p").textContent="第 "+(at+1)+"／"+Math.max(1,Math.ceil(list.length/N))+" 頁，共 "+list.length+" 筆";
+ $("#r").replaceChildren(...list.slice(at*N,at*N+N).map(r=>{const t=document.createElement("tr");[r[0].replace("_","-"),r[1],r[3]].forEach(x=>t.append(Object.assign(document.createElement("td"),{textContent:x})));const b=Object.assign(document.createElement("button"),{textContent:"明細"}),z=document.createElement("td");b.onclick=()=>show(r);z.append(b);t.append(z);return t}))}
+function show(r){$("#d").replaceChildren(...[["採購單-項次",r[0].replace("_","-")],["供應商",r[1]],["訂單金額",m(r[4])],["收貨金額",r[5]?m(r[6]):"無"],["收貨日",r[7]||"無"],["發票金額",r[8]?m(r[9]):"無"],["發票日",r[10]||"無"],["付款日",r[11]||"未付"]].flatMap(([a,b])=>[Object.assign(document.createElement("dt"),{textContent:a}),Object.assign(document.createElement("dd"),{textContent:b})]));$("#w").hidden=false}
+const find=()=>{const s=$("#q").value.trim();list=all.filter(r=>r[0].replace("_","-").includes(s));at=0;draw()};$("#go").onclick=find;$("#q").onkeydown=e=>{if(e.key==="Enter")find()};$("#x").onclick=()=>$("#w").hidden=true;$("#prev").onclick=()=>{if(at)at--;draw()};$("#next").onclick=()=>{if((at+1)*N<list.length)at++;draw()};draw()</script></body></html>

@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把散亂的資料，變成對得起來的數字</title><link rel="stylesheet" href="style.css">
+<body><header><div><h1>把散亂的資料，變成對得起來的數字</h1><p>三種公司常見的資料問題。用真實公開資料做，每一種都附上核對結果。</p></div></header>
+<main class="home">
+<a class="card" href="payables.html"><small>工廠、批發、電商</small><h2>應付帳款：哪些發票先別付？</h2><p>訂單、收貨、發票三方核對，列出要查的品項。</p><b id="a"></b><small id="a2"></small></a>
+<a class="card" href="shop.html"><small>網店、零售</small><h2>網店銷售：實際賣多少？</h2><p>找出重複、退貨和不該算進去的錢，說明報表為什麼不一樣。</p><b id="b"></b><small id="b2"></small></a>
+<a class="card" href="border.html"><small>品管、檢驗、進出口</small><h2>檢驗紀錄：照片、PDF、表格對得起來嗎？</h2><p>讀出標籤照片和 PDF 報表，跟資料庫互相核對。</p><b id="c"></b><small id="c2"></small></a>
+</main><p class="foot">數字一律由程式計算，問答目前用固定規則，還沒接 AI 模型。資料來源：<a href="https://doi.org/10.4121/uuid:d06aff4b-79f0-45e6-8ec8-e19730c248f1">BPI Challenge 2019</a>（van Dongen，CC BY 4.0，經 <a href="https://data.4tu.nl/datasets/46a7e15b-10c7-4ab2-988d-ee67d8ea515a">OCEL 版</a>轉換）、<a href="https://archive.ics.uci.edu/dataset/502/online+retail+ii">Online Retail II</a>（Chen，UCI，CC BY 4.0）、<a href="https://data.gov.tw/dataset/6133">食藥署開放資料</a>（政府資料開放授權條款第 1 版）。資料經過清洗、分類與翻譯。</p>
+<script src="home-data.js"></script><script>for(const k in HOME)document.getElementById(k).textContent=HOME[k]</script></body></html>
