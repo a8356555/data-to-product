@@ -7,7 +7,7 @@ table{border-collapse:collapse;background:#fff;width:calc(100% - 20px);margin:10
 <table><thead><tr><th>採購單-項次<th>供應商<th>下單日<th></tr></thead><tbody id="r"></tbody></table>
 <div id="w" hidden><div class="t">採購單明細</div><dl id="d"></dl><div class="b"><button id="x">關閉</button><button>付款</button><button>作廢</button></div></div>
 <script src="payables-data.js"></script><script>
-const $=s=>document.querySelector(s),N=12,m=v=>v==null?"（多筆）":Math.round(v).toLocaleString(),all=AP.rows.filter(r=>r[5]<=1&&r[8]<=1).slice(0,240);let list=all,at=0;
+const $=s=>document.querySelector(s),N=12,m=v=>v==null?"（看不出）":Math.round(v).toLocaleString(),all=AP.rows.filter(r=>r[5]<=1&&r[8]<=1).slice(0,240);let list=all,at=0;
 function draw(){$("#w").hidden=true;$("#p").textContent="第 "+(at+1)+"／"+Math.max(1,Math.ceil(list.length/N))+" 頁，共 "+list.length+" 筆";
  $("#r").replaceChildren(...list.slice(at*N,at*N+N).map(r=>{const t=document.createElement("tr");[r[0].replace("_","-"),r[1],r[3]].forEach(x=>t.append(Object.assign(document.createElement("td"),{textContent:x})));const b=Object.assign(document.createElement("button"),{textContent:"明細"}),z=document.createElement("td");b.onclick=()=>show(r);z.append(b);t.append(z);return t}))}
 function show(r){$("#d").replaceChildren(...[["採購單-項次",r[0].replace("_","-")],["供應商",r[1]],["訂單金額",m(r[4])],["收貨金額",r[5]?m(r[6]):"無"],["收貨日",r[7]||"無"],["發票金額",r[8]?m(r[9]):"無"],["發票日",r[10]||"無"],["付款日",r[11]||"未付"]].flatMap(([a,b])=>[Object.assign(document.createElement("dt"),{textContent:a}),Object.assign(document.createElement("dd"),{textContent:b})]));$("#w").hidden=false}

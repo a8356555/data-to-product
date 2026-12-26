@@ -1,17 +1,20 @@
 """量「聽懂句子」的正確率：動作、篩選、排名對象、第幾筆都要對才算對。
 .venv/bin/python ai/evaluate.py rules          固定規則，免費；用無頭 Chrome 跑真正的網頁
 .venv/bin/python ai/evaluate.py model [每場景幾句]   AI 模型，會收費；結果逐句存到 data/eval-model.json"""
+
 import json
-import subprocess
 import sys
-import tempfile
 import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import anthropic
 import scenes
+import serve
+from chrome import Chrome
+from fast import save
 
 ROOT = Path(__file__).resolve().parent.parent
 PRICE = {"input": 4.0, "output": 20.0}  # Opus 5.6，美元／百萬 token
@@ -38,32 +41,26 @@ def right(want, got):
 
 
 def by_rules(items):
-    import serve
     s = serve.server(None)
     threading.Thread(target=s.serve_forever, daemon=True).start()
+    (ROOT / "data/work").mkdir(parents=True, exist_ok=True)
+    c = Chrome(ROOT / "data/work/chrome-eval")
     out = [None] * len(items)
-    for scene in scenes.SCENES:
-        idx = [i for i, x in enumerate(items) if x["scene"] == scene]
-        page = scenes.SITE / f"_eval-{scene}.html"
-        script = "<script>document.body.append(Object.assign(document.createElement('pre'),{id:'out',textContent:btoa(unescape(encodeURIComponent(JSON.stringify(evalRules(%s)))))}))</script>"
-        page.write_text((scenes.SITE / f"{scene}.html").read_text("utf-8").replace("</body>", script % json.dumps([items[i] for i in idx]) + "</body>"), "utf-8")
-        try:
-            with tempfile.TemporaryDirectory(dir=ROOT / "data") as prof:
-                dom = subprocess.run(["google-chrome", "--headless=new", "--disable-gpu", f"--user-data-dir={prof}", "--virtual-time-budget=8000", "--dump-dom",
-                                      f"http://127.0.0.1:{s.server_address[1]}/{page.name}"], capture_output=True, text=True, timeout=60).stdout
-        finally:
-            page.unlink()
-        import base64
-        got = json.loads(base64.b64decode(dom.split('<pre id="out">')[1].split("</pre>")[0]))
-        for i, g in zip(idx, got, strict=True):
-            out[i] = g
-    s.shutdown()
+    try:
+        for scene in scenes.SCENES:
+            idx = [i for i, x in enumerate(items) if x["scene"] == scene]
+            page = c.page(f"http://127.0.0.1:{s.server_address[1]}/{scene}.html")
+            page.ready()
+            got = page.js(f"evalRules({json.dumps([items[i] for i in idx])})")
+            for i, g in zip(idx, got, strict=True):
+                out[i] = g
+    finally:
+        c.close()
+        s.shutdown()
     return out, None
 
 
 def by_model(items):
-    import anthropic
-    import serve
     brain = serve.connect()
     if not brain or not brain.ready():
         sys.exit("還沒登入，沒有送出任何收費請求。")
@@ -90,7 +87,7 @@ def main():
         items = [x for x in items if (seen.update([x["scene"]]) or seen[x["scene"]]) <= int(sys.argv[2])]
     got, note = {"rules": by_rules, "model": by_model}[kind](items)
     rows = [{**x, "got": g, "ok": right(x["want"], g)} for x, g in zip(items, got, strict=True)]
-    (ROOT / "data" / f"eval-{kind}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), "utf-8")
+    save(ROOT / "data" / f"eval-{kind}.json", json.dumps(rows, ensure_ascii=False, indent=1))
     for scene in scenes.SCENES:
         r = [x for x in rows if x["scene"] == scene]
         print(scene, f"{sum(x['ok'] for x in r)}/{len(r)}")

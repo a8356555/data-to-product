@@ -1,6 +1,7 @@
-"""本機伺服器：提供網頁，並用 Claude 把句子轉成已登記的動作。
+"""本機伺服器：提供網頁，用 Claude 把句子轉成已登記的動作，並在這台電腦上把語音變成文字。
 用法：.venv/bin/python ai/serve.py [埠號，預設 8010]
 登入資訊由 SDK 自己找（ant auth login 或 ANTHROPIC_API_KEY），不會送到網頁。沒登入時網頁照常可用，改用固定規則。"""
+
 import json
 import sys
 from functools import partial
@@ -8,12 +9,13 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 
 import anthropic
-
+import hear
 import scenes
 
 MODEL = "claude-opus-5-6"
 MAX_CALLS = 200  # 每次啟動最多問幾句，避免意外花費
 MAX_TEXT = 200
+MAX_SOUND = 5_000_000  # 約 30 秒未壓縮的錄音
 
 
 class Unusable(Exception):
@@ -58,8 +60,8 @@ class Interpreter:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, brain, **kw):
-        self.brain = brain
+    def __init__(self, *args, brain, ears, **kw):
+        self.brain, self.ears = brain, ears
         super().__init__(*args, directory=str(scenes.SITE), **kw)
 
     def reply(self, code, body):
@@ -72,15 +74,32 @@ class Handler(SimpleHTTPRequestHandler):
 
     def local(self):
         """只接受本機網頁的請求，避免別的網站借用這裡花錢。"""
-        port = self.server.server_address[1]
+        _, port = self.connection.getsockname()
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
     def do_GET(self):
         if self.path == "/status":
-            return self.reply(200, {"model": MODEL if self.local() and self.brain and self.brain.ready() else None})
+            model = MODEL if self.local() and self.brain and self.brain.ready() else None
+            return self.reply(200, {"model": model, "speech": hear.MODEL if self.local() and self.ears else None})
         super().do_GET()
 
+    def hear(self):
+        """收一段錄音，只回文字。錄音不存檔，也不送出這台電腦。"""
+        if not self.local() or not (self.headers.get("Content-Type") or "").startswith("audio/"):
+            return self.reply(403, {"error": "只接受本機網頁的錄音"})
+        size = self.headers.get("Content-Length") or ""
+        if not size.isdecimal() or not 0 < int(size) <= MAX_SOUND:
+            return self.reply(413, {"error": "錄音太長或是空的"})
+        if not self.ears:
+            return self.reply(503, {"error": "本機語音還沒安裝"})
+        try:
+            return self.reply(200, {"text": self.ears.hear(self.rfile.read(int(size)))[:MAX_TEXT]})
+        except ValueError:
+            return self.reply(400, {"error": "這段錄音讀不出來"})
+
     def do_POST(self):
+        if self.path == "/hear":
+            return self.hear()
         if self.path != "/ask":
             return self.reply(404, {"error": "沒有這個網址"})
         if not self.local() or self.headers.get("Content-Type") != "application/json":
@@ -109,11 +128,11 @@ def connect():
         return None
 
 
-def server(brain, port=0):
-    return ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, brain=brain))
+def server(brain, port=0, ears=None):
+    return ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, brain=brain, ears=ears))
 
 
 if __name__ == "__main__":
-    s = server(connect(), int(sys.argv[1]) if len(sys.argv) > 1 else 8010)
+    s = server(connect(), int(sys.argv[1]) if len(sys.argv) > 1 else 8010, hear.ears())
     print(f"打開 http://127.0.0.1:{s.server_address[1]}/")
     s.serve_forever()

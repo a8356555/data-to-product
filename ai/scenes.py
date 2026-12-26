@@ -1,18 +1,21 @@
 """每個場景有哪些動作、哪些篩選。模型只能從這裡選；選項清單取自網頁資料檔。"""
-import json
+
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
+from fast import load_js
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 
 
 def _data(name):
-    text = (SITE / name).read_text(encoding="utf-8")
-    return json.loads(text[text.index("=") + 1:].strip().rstrip(";"))
+    return load_js(SITE / name)
 
 
 def _payables():
     d = _data("payables-data.js")
-    rules = {**d["rules"], "hold": "先別付：發票到了但貨沒到，或金額不同且還沒付款", "diff": "收貨與發票金額不同，不分有沒有付款", "paid": "已經付款、需要回頭追的全部品項"}
+    rules = {**d["rules"], **{k: text for k, (text, _) in d["groups"].items()}}
     return {
         "about": "應付帳款核對頁。每筆是一個需要查的採購品項，比對訂單、收貨、發票。",
         "actions": {
@@ -25,7 +28,12 @@ def _payables():
             "define": "說明怎麼算、資料來源、幣別",
             "reset": "清掉全部篩選",
         },
-        "refuse": {"money": "要求付款、放行、退款、刪除或改帳", "blame": "問是誰的錯、有沒有舞弊", "forecast": "問未來或預測"},
+        "refuse": {
+            "amount": "要找收貨跟發票金額不同的（這份資料的收貨金額不能拿來比）",
+            "money": "要求付款、放行、退款、刪除或改帳",
+            "blame": "問是誰的錯、有沒有舞弊",
+            "forecast": "問未來或預測",
+        },
         "by": ["vendor", "area", "rule"],
         "fields": {
             "rule": (list(rules), "原因代碼：" + "；".join(f"{k}＝{v}" for k, v in rules.items())),
@@ -54,7 +62,7 @@ def _shop():
         "refuse": {"profit": "問利潤、毛利、成本", "stock": "問庫存、補貨", "forecast": "問未來或預測", "customer": "問個別客戶是誰或其資料"},
         "by": ["country", "product"],
         "fields": {
-            "year": (["2009", "2010", "2011"], "年"),
+            "year": (sorted({m[:4] for m in d["months"]}), "年"),
             "month": ([str(i) for i in range(1, 13)], "月"),
             "country": (d["places"], "國家"),
             "product": (None, "商品英文名稱的一部分或貨號；使用者用中文說商品時，換成最可能的英文名稱，例如 LUNCH BAG"),
@@ -83,7 +91,7 @@ def _border():
         "refuse": {"forecast": "問未來或預測", "danger": "要求判斷哪國比較危險、安不安全", "company": "問進口商或公司名稱"},
         "by": ["origin", "reason", "count", "yoy", "days"],
         "fields": {
-            "year": ([y for y in ("2023", "2024", "2025", "2026") if any(r["d"].startswith(y) for r in d["rows"])], "公布年"),
+            "year": (sorted({r["d"][:4] for r in d["rows"]}), "公布年"),
             "q": (["1", "2", "3", "4"], "季"),
             "origin": (sorted({r["o"] for r in d["rows"]}), "產地"),
             "reason": (sorted({x for r in d["rows"] for x in r["r"]}), "不合格原因"),

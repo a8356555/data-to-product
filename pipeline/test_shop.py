@@ -1,4 +1,5 @@
 """Excel 格子的各種寫法。python3 -m unittest discover -s pipeline"""
+
 import unittest
 
 import shop

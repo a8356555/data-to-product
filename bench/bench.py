@@ -1,5 +1,6 @@
 """量速度、記憶體、規模與中斷。python3 bench/bench.py  結果寫到 bench/results.json
 記憶體是整組行程的實際用量（PSS）最高值，每 0.1 秒量一次。每次執行都用 systemd 限制在 4 GB，超過只會停掉測試本身。"""
+
 import hashlib
 import json
 import os
@@ -27,7 +28,7 @@ def tree(pid):
     out = [pid]
     for p in out:
         try:
-            out += map(int, Path(f"/proc/{p}/task/{p}/children").read_text().split())
+            out += map(int, Path(f"/proc/{p}/task/{p}/children").read_text(encoding="utf-8").split())
         except OSError:
             pass
     return out
@@ -41,8 +42,8 @@ def run(name, raw):
         total = 0
         for pid in tree(p.pid):
             try:
-                total += int(re.search(r"Pss:\s+(\d+)", Path(f"/proc/{pid}/smaps_rollup").read_text())[1])
-            except (OSError, TypeError):
+                total += sum(map(int, re.findall(r"^Pss:\s+(\d+)", Path(f"/proc/{pid}/smaps_rollup").read_text(encoding="utf-8"), re.M)))
+            except OSError:  # 量到一半行程結束了
                 pass
         peak = max(peak, total)
         time.sleep(0.1)
@@ -66,14 +67,13 @@ def scaled(k):
         parts = list(fast.blocks(payables._open(AP), *payables.MARKS)) if k < 1 else None
         for i in range(max(1, int(k))):
             tag = b'"cID": "' + bytes([65 + i])
-            prev = None
-            for b in parts[:int(len(parts) * k)] if parts else fast.blocks(payables._open(AP), *payables.MARKS):
-                if prev is not None:
-                    f.write(prev)
+            prev = b""
+            for b in parts[: int(len(parts) * k)] if parts else fast.blocks(payables._open(AP), *payables.MARKS):
+                f.write(prev)
                 prev = b.replace(b'"cID": "', tag)
             end = prev.rstrip()  # 最後一塊：去掉結尾，接下一份時補逗號
             if end.count(b"}") > end.count(b"{"):
-                end = end[:end.rindex(b"}")].rstrip()
+                end = end[: end.rindex(b"}")].rstrip()
             f.write(end.rstrip(b",") + (b",\r\n" if i + 1 < k else b"\r\n  },\r\n  "))
         f.write(b'"ocel:objects": {}\r\n}')
     os.replace(path.with_suffix(".tmp"), path)
@@ -106,7 +106,8 @@ def interrupted(kind, times=100):
     good = hashlib.sha256(src.read_bytes()).hexdigest()
     for _ in range(times):
         p = subprocess.Popen([sys.executable, "-c", WRITER, str(ROOT / "pipeline"), str(dst), str(src), kind], stdout=subprocess.PIPE)
-        p.stdout.readline()
+        if not p.stdout or not p.stdout.readline():
+            raise RuntimeError("寫檔的行程沒有開始")
         time.sleep(0.05 + rnd.random() * 0.05)
         p.send_signal(signal.SIGKILL)
         p.wait()
@@ -117,7 +118,12 @@ def interrupted(kind, times=100):
 
 def main():
     WORK.mkdir(parents=True, exist_ok=True)
-    res = {"date": time.strftime("%Y-%m-%d"), "python": sys.version.split()[0], "cpu": re.search(r"model name\s*: (.*)", Path("/proc/cpuinfo").read_text())[1], "workers": fast.WORKERS}
+    res = {
+        "date": time.strftime("%Y-%m-%d"),
+        "python": sys.version.split()[0],
+        "cpu": re.findall(r"model name\s*: (.*)", Path("/proc/cpuinfo").read_text(encoding="utf-8"))[0],
+        "workers": fast.WORKERS,
+    }
     res["payables"] = {"before": repeat("before_payables", AP), "after": repeat("payables", AP)}
     res["shop"] = {"before": repeat("before_shop", SHOP), "after": repeat("shop", SHOP)}
     for n in ("payables", "shop"):

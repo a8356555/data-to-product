@@ -1,10 +1,14 @@
 """年報 PDF -> 各國檢驗批數。有文字的 PDF 直接讀字，抽不出文字的 PDF 走文字辨識，兩條路出同一種表。
 .venv/bin/python pipeline/reports.py"""
-import json, re, subprocess, sys, tempfile, urllib.request
+
+import json
+import re
+import subprocess
+import tempfile
 from pathlib import Path
 
-from fast import save
-sys.path.insert(0, str(Path(__file__).parent))
+from fast import fetch, save
+from ocr import reader
 
 ROOT = Path(__file__).resolve().parent.parent
 DIR, OUT = ROOT / "data/raw/pdf", ROOT / "data/reports.json"
@@ -22,33 +26,25 @@ ROW = re.compile(r"^\s*(?:([一-龥][一-龥,，]*)\s+)?" + r"\s+".join([f"({NUM
 ALIAS = {"中國": "中國大陸", "台灣,中華民國": "臺灣", "臺灣,中華民國": "臺灣"}
 
 
-def fetch(r):
-    path = DIR / r["file"]
-    if not path.exists():
-        DIR.mkdir(parents=True, exist_ok=True)
-        body = urllib.request.urlopen(r["url"], timeout=300).read()
-        assert body[:5] == b"%PDF-", "下載到的不是 PDF"
-        path.write_bytes(body)
-    return path
+def is_pdf(path):
+    with open(path, "rb") as f:
+        return f.read(5) == b"%PDF-"
 
 
 def text_lines(path, pages):
-    out = subprocess.run(["pdftotext", "-layout", "-f", str(pages[0]), "-l", str(pages[1]), str(path), "-"],
-                         check=True, capture_output=True, text=True).stdout
+    out = subprocess.run(["pdftotext", "-layout", "-f", str(pages[0]), "-l", str(pages[1]), str(path), "-"], check=True, capture_output=True, text=True).stdout
     return out.splitlines()
 
 
-def ocr_words(path, pages, engine):
+def ocr_words(path, pages, read):
     """回傳每頁的辨識結果（文字、信心、位置），原樣保存。"""
-    import numpy as np
     from PIL import Image
+
     res = []
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(["pdftoppm", "-r", "200", "-f", str(pages[0]), "-l", str(pages[1]), "-png", str(path), d + "/p"], check=True)
         for f in sorted(Path(d).glob("*.png")):
-            r = engine(np.array(Image.open(f).convert("RGB"))[:, :, ::-1])
-            res.append([{"text": a, "score": round(float(b), 3), "box": np.asarray(c).round().astype(int).tolist()}
-                        for a, b, c in zip(r.txts or [], r.scores or [], r.boxes if r.boxes is not None else [])])
+            res.append(read(Image.open(f).convert("RGB")))
     return res
 
 
@@ -56,8 +52,7 @@ def ocr_lines(pages):
     """依位置把同一橫列的字接起來。"""
     lines = []
     for words in pages:
-        items = sorted((sum(p[1] for p in w["box"]) / 4, min(p[0] for p in w["box"]),
-                        max(p[1] for p in w["box"]) - min(p[1] for p in w["box"]), w["text"]) for w in words)
+        items = sorted((sum(p[1] for p in w["box"]) / 4, min(p[0] for p in w["box"]), max(p[1] for p in w["box"]) - min(p[1] for p in w["box"]), w["text"]) for w in words)
         row = []
         for it in items:
             if row and it[0] - row[-1][0] > max(8, min(it[2], row[-1][2]) * 0.5):
@@ -78,7 +73,7 @@ def parse(lines):
         if not m:
             continue
         name = (m.group(1) or UNREAD).replace("，", ",")
-        r = {"origin": ALIAS.get(name, name), **{c: float(v.replace(",", "")) for c, v in zip(COLS, m.groups()[1:])}}
+        r = {"origin": ALIAS.get(name, name), **{c: float(v.replace(",", "")) for c, v in zip(COLS, m.groups()[1:], strict=True)}}
         if name == "總計":
             return rows, r
         rows.append(r)
@@ -109,6 +104,7 @@ def verify(rows, total):
 def notices(path, first_page):
     """年報附表：當年每一則公告的（產地, 品名）。頁碼與日期先拿掉，避免黏進文字。"""
     from clean import ORIGIN_ALIAS
+
     lines = [l for l in text_lines(path, (first_page, 9999)) if not re.fullmatch(r"\s*\d+\s*", l)]
     text = "\n".join(lines).split("刊期頻率")[0]
     dates = len(re.findall(r"\d{1,2}\s*月\s*\d{1,2}\s*日", text))
@@ -124,26 +120,43 @@ def compare(truth, got):
     g = {r["origin"]: r for r in got}
     cells = [(r["origin"], c, r[c], g.get(r["origin"], {}).get(c)) for r in truth for c in COLS]
     wrong = [x for x in cells if x[2] != x[3]]
-    return {"cells": len(cells), "right": len(cells) - len(wrong), "wrong": wrong,
-            "extra_rows": [k for k in g if k not in {r["origin"] for r in truth}]}
+    return {"cells": len(cells), "right": len(cells) - len(wrong), "wrong": wrong, "extra_rows": [k for k in g if k not in {r["origin"] for r in truth}]}
 
 
 def main():
-    from rapidocr import RapidOCR
-    # 報表都是正的；自動轉向反而會把 99.0 倒過來讀成 0.66
-    engine = RapidOCR(params={"Global.log_level": "error", "Global.use_cls": False})
+    read = reader(rotate=False)
     out, raw = {}, {}
     for year, rep in REPORTS.items():
-        path = fetch(rep)
+        path = DIR / rep["file"]
+        fetch(rep["url"], path, is_pdf)
         lines = text_lines(path, rep["pages"])
-        raw[year] = ocr_words(path, rep["pages"], engine)
+        raw[year] = ocr_words(path, rep["pages"], read)
         seen, seen_total = parse(ocr_lines(raw[year]))
         has_text = any(l.strip() for l in lines)
         rows, total = parse(lines) if has_text else (seen, seen_total)
-        out[year] = {"method": "text" if has_text else "ocr", "url": rep["url"], "printed": rep["printed"],
-                     "notices": notices(path, rep["list"]) if "list" in rep else None, "rows": rows, "total": total, "problems": verify(rows, total),
-                     "ocr_check": compare(rows + [total], seen + ([seen_total] if seen_total else [])) if has_text else None}
-        print(year, out[year]["method"], len(rows), "列", total, "| 問題", out[year]["problems"], "| 辨識對照", out[year]["ocr_check"], "| 公告", out[year]["notices"] and (out[year]["notices"][0], len(out[year]["notices"][1])))
+        out[year] = {
+            "method": "text" if has_text else "ocr",
+            "url": rep["url"],
+            "printed": rep["printed"],
+            "notices": notices(path, rep["list"]) if "list" in rep else None,
+            "rows": rows,
+            "total": total,
+            "problems": verify(rows, total),
+            "ocr_check": compare(rows + [total], seen + ([seen_total] if seen_total else [])) if has_text else None,
+        }
+        print(
+            year,
+            out[year]["method"],
+            len(rows),
+            "列",
+            total,
+            "| 問題",
+            out[year]["problems"],
+            "| 辨識對照",
+            out[year]["ocr_check"],
+            "| 公告",
+            out[year]["notices"] and (out[year]["notices"][0], len(out[year]["notices"][1])),
+        )
     save(DIR / "ocr.json", json.dumps(raw, ensure_ascii=False))
     save(OUT, json.dumps(out, ensure_ascii=False, indent=1))
 

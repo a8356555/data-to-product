@@ -1,0 +1,56 @@
+[project]
+name = "messy-data-demo"
+version = "0"
+description = "把散亂的公司資料整理到一起、互相核對，再接上儀表板、AI 助理、推薦與語音"
+requires-python = ">=3.12"
+# 清理與核對只用標準函式庫；以下是各項功能才需要的
+dependencies = [
+    "anthropic==2.25.0", # 用 AI 模型理解句子
+    "av<17", # faster-whisper 1.2.1 跟新版不相容
+    "faster-whisper==1.2.1", # 本機語音
+    "lightgbm==4.7.0", # 推薦
+    "onnxruntime==1.32.0",
+    "rapidocr==3.10.1", # 讀照片與 PDF
+]
+
+[dependency-groups]
+dev = ["pyright==1.1.414", "ruff==0.17.8"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+extend-exclude = ["scripts/enforcer_table.py"] # 共用工具，原樣複製
+line-length = 180
+target-version = "py312"
+
+[tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
+select = ["E", "F", "W", "B", "I", "UP", "BLE", "S101", "TID251", "PLW1514", "PGH004", "RUF100"]
+ignore = [
+    "E501", # 長度交給 formatter；字串不拆
+    "E731", # 一行的小函式用 lambda
+    "E741", # l 在這裡代表「一行」或「一列」
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"urllib.request.urlopen".msg = "下載請用 fast.fetch 或 fast.download：會檢查格式，也不會留下壞檔"
+"rapidocr".msg = "文字辨識請用 ocr.reader"
+"pickle".msg = "不要讀寫 pickle；資料檔用 fast.save_js / fast.load_js"
+
+[tool.ruff.lint.per-file-ignores]
+"*/test_*.py" = ["S101", "TID251"]
+"pipeline/fast.py" = ["TID251"]
+"pipeline/ocr.py" = ["TID251"]
+"bench/before_*.py" = ["S101"] # 改善前的寫法，保留原樣
+
+[tool.pyright]
+include = ["ai", "bench", "docs", "pipeline", "scripts", "video"]
+extraPaths = ["ai", "bench", "pipeline", "video", "scripts"]
+exclude = ["bench/before_*.py", "scripts/enforcer_table.py"] # 改善前的寫法，只留著量速度
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+reportUnnecessaryTypeIgnoreComment = "error"

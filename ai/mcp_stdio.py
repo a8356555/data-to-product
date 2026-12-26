@@ -1,4 +1,5 @@
 """最小的 MCP 伺服器（stdio，一行一個 JSON）。只用標準函式庫。"""
+
 import json
 import sys
 
@@ -22,12 +23,30 @@ def handle(m, name, instructions, tools):
     p = m.get("params") or {}
     if m.get("method") == "initialize":
         want = p.get("protocolVersion")
-        return ok({"protocolVersion": want if want in VERSIONS else VERSIONS[0], "capabilities": {"tools": {}}, "serverInfo": {"name": name, "version": "1.0"}, "instructions": instructions})
+        return ok(
+            {
+                "protocolVersion": want if want in VERSIONS else VERSIONS[0],
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": name, "version": "1.0"},
+                "instructions": instructions,
+            }
+        )
     if m.get("method") == "ping":
         return ok({})
     if m.get("method") == "tools/list":
-        return ok({"tools": [{"name": k, "description": d, "inputSchema": {"type": "object", "properties": f, "required": r, "additionalProperties": False},
-                              "annotations": {"readOnlyHint": ro, "destructiveHint": False, "openWorldHint": False}} for k, (d, f, r, _, ro) in tools.items()]})
+        return ok(
+            {
+                "tools": [
+                    {
+                        "name": k,
+                        "description": d,
+                        "inputSchema": {"type": "object", "properties": f, "required": r, "additionalProperties": False},
+                        "annotations": {"readOnlyHint": ro, "destructiveHint": False, "openWorldHint": False},
+                    }
+                    for k, (d, f, r, _, ro) in tools.items()
+                ]
+            }
+        )
     if m.get("method") != "tools/call":
         return bad(-32601, "沒有這個方法")
     if p.get("name") not in tools:
@@ -48,12 +67,11 @@ def handle(m, name, instructions, tools):
 
 
 def serve(name, instructions, tools):
-    sys.stdin.reconfigure(encoding="utf-8")
-    sys.stdout.reconfigure(encoding="utf-8")
-    for line in sys.stdin:
+    lines, answers = (open(f.fileno(), m, encoding="utf-8", closefd=False) for f, m in ((sys.stdin, "r"), (sys.stdout, "w")))
+    for line in lines:
         try:
             r = handle(json.loads(line), name, instructions, tools)
         except json.JSONDecodeError:
             r = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "不是 JSON"}}
         if r:
-            print(json.dumps(r, ensure_ascii=False), flush=True)
+            print(json.dumps(r, ensure_ascii=False), file=answers, flush=True)

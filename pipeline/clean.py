@@ -1,4 +1,5 @@
 """清洗規則：一列原始公告 -> 一列標準化公告 + 多列檢出值。只用標準函式庫。"""
+
 import re
 from datetime import datetime
 
@@ -6,10 +7,20 @@ ORIGIN_ALIAS = {"中國": "中國大陸", "柬埔寨王國": "柬埔寨"}
 
 # 原始「原因」欄同一件事有多種寫法、也會一格塞多個原因，用關鍵字拆成標準分類
 REASONS = [
-    ("農藥殘留", "農藥"), ("重金屬", "重金屬"), ("容器溶出", "溶出"), ("防腐劑", "防腐劑"),
-    ("甜味劑", "甜味劑"), ("漂白劑", "漂白劑"), ("非法定著色劑", "著色劑"), ("動物用藥", "動物用藥"),
-    ("真菌毒素", "真菌毒素"), ("微生物", "微生物"), ("污染物質及毒素", "污染物質"),
-    ("抗氧化劑", "抗氧化劑"), ("放射能", "放射能"), ("其他衛生項目", "其他衛生"),
+    ("農藥殘留", "農藥"),
+    ("重金屬", "重金屬"),
+    ("容器溶出", "溶出"),
+    ("防腐劑", "防腐劑"),
+    ("甜味劑", "甜味劑"),
+    ("漂白劑", "漂白劑"),
+    ("非法定著色劑", "著色劑"),
+    ("動物用藥", "動物用藥"),
+    ("真菌毒素", "真菌毒素"),
+    ("微生物", "微生物"),
+    ("污染物質及毒素", "污染物質"),
+    ("抗氧化劑", "抗氧化劑"),
+    ("放射能", "放射能"),
+    ("其他衛生項目", "其他衛生"),
 ]
 
 UNIT = r"ppm|ppb|mg/kg|ug/kg|g/kg|mg/L|MPN/g|CFU/g|Bq/kg|%"
@@ -50,7 +61,7 @@ def parse_measures(text):
     t = CONDITION.sub("", DERIVED.split(t)[0])
     out, end, last = [], 0, ""
     for m in MEASURE.finditer(t):
-        gap = t[end:m.start()]
+        gap = t[end : m.start()]
         seg = re.split(r"[、，,；;。]", gap)[-1]
         # 名稱本身帶逗號（例如 2,4-D）時不要切斷
         if re.search(r"\d[,，]\d", gap):
@@ -66,8 +77,7 @@ def parse_measures(text):
         last, end = name, m.end()
         unit = next(u for u in UNIT.split("|") if u.lower() == m.group(3).lower())
         value = float(m.group(2).replace(",", ""))
-        out.append({"substance": name, "op": m.group(1), "value": value, "unit": unit,
-                    "ppm": round(value * TO_PPM[unit], 6) if unit in TO_PPM else None})
+        out.append({"substance": name, "op": m.group(1), "value": value, "unit": unit, "ppm": round(value * TO_PPM[unit], 6) if unit in TO_PPM else None})
     return out
 
 
@@ -75,12 +85,18 @@ def clean_row(i, r):
     name, tax = clean_importer(r["進口商名稱"])
     origin = squash(r["產地"])
     return {
-        "id": i, "published": parse_date(r["發布日期"]), "accepted": parse_date(r["報驗受理日期"]),
-        "origin": ORIGIN_ALIAS.get(origin, origin), "product": squash(r["主旨"]),
-        "reasons": parse_reasons(r["原因"]), "reason_raw": squash(r["原因"]),
+        "id": i,
+        "published": parse_date(r["發布日期"]),
+        "accepted": parse_date(r["報驗受理日期"]),
+        "origin": ORIGIN_ALIAS.get(origin, origin),
+        "product": squash(r["主旨"]),
+        "reasons": parse_reasons(r["原因"]),
+        "reason_raw": squash(r["原因"]),
         "detail": squash(r["不合格原因暨檢出量詳細說明"]),
         "measures": parse_measures(r["不合格原因暨檢出量詳細說明"]),
-        "hs": squash(r["貨品分類號列"]), "importer": name, "tax_id": tax,
+        "hs": squash(r["貨品分類號列"]),
+        "importer": name,
+        "tax_id": tax,
         "photo": squash(r["附圖"]),
         "raw": r,
     }

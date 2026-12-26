@@ -1,10 +1,16 @@
 """python3 -m unittest discover -s pipeline"""
+
 import json
 import unittest
 
 import payables
 
-EVENT = {"ocel:timestamp": "2018-01-02T00:00:00", "ocel:activity": "Clear Invoice", "ocel:vmap": {"cID": "1", "cItemCat": "x", "cVendorName": "v", "eCumNetWorth": 1.0}, "ocel:omap": []}
+EVENT = {
+    "ocel:timestamp": "2018-01-02T00:00:00",
+    "ocel:activity": "Clear Invoice",
+    "ocel:vmap": {"cID": "1", "cItemCat": "x", "cVendorName": "v", "eCumNetWorth": 1.0},
+    "ocel:omap": [],
+}
 
 
 class ParseTest(unittest.TestCase):

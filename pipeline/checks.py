@@ -1,13 +1,18 @@
 """品質檢查：每條規則回傳有問題的列 id。規則只標記，不刪資料。"""
+
 import re
-from collections import Counter, defaultdict
+from collections import defaultdict
 from statistics import median
 
 from clean import CONDITION, DERIVED, MEASURE
 
 LABEL = {
-    "missing": "必填欄位空白", "date": "日期無法解讀，或受理日晚於發布日", "duplicate": "除照片外內容完全相同",
-    "origin": "產地不在已知清單", "reason": "原因無法歸類", "unparsed": "文字有數字，但無法解讀成檢出值",
+    "missing": "必填欄位空白",
+    "date": "日期無法解讀，或受理日晚於發布日",
+    "duplicate": "除照片外內容完全相同",
+    "origin": "產地不在已知清單",
+    "reason": "原因無法歸類",
+    "unparsed": "文字有數字，但無法解讀成檢出值",
     "outlier": "檢出值超過同物質中位數 100 倍（可能單位寫錯）",
 }
 

@@ -1,5 +1,9 @@
 """讓一台電腦跑滿：把大檔切成完整的小塊，多個行程平行解析；寫檔一次到位。只用標準函式庫。"""
-import marshal, os
+
+import json
+import marshal
+import os
+import urllib.request
 from multiprocessing import Pipe, Process
 from pathlib import Path
 
@@ -18,7 +22,7 @@ def blocks(f, sep, start, stop):
         if not started:
             i = buf.find(start)
             if i >= 0:
-                buf, started = buf[i + len(start):], True
+                buf, started = buf[i + len(start) :], True
         if started:
             end = buf.find(stop)
             if end >= 0:
@@ -26,8 +30,8 @@ def blocks(f, sep, start, stop):
                 return
             cut = buf.rfind(sep)
             if cut >= 0:
-                yield buf[:cut + len(sep)]
-                buf = buf[cut + len(sep):]
+                yield buf[: cut + len(sep)]
+                buf = buf[cut + len(sep) :]
         if not new:
             raise ValueError("檔案不完整，找不到結尾")
         if len(buf) > LIMIT:
@@ -70,6 +74,34 @@ def swap(tmp, path):
     with open(tmp, "rb+") as f:
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+def save_js(path, name, data):
+    """網頁用的資料檔：window.名稱=JSON。跳脫 </ 以免提早結束 script。"""
+    save(path, f"window.{name}=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
+
+
+def load_js(path):
+    text = Path(path).read_text("utf-8")
+    return json.loads(text[text.index("=") + 1 :])
+
+
+def download(url, limit=2_000_000_000):
+    with urllib.request.urlopen(url, timeout=600) as r:
+        return r.read(limit)
+
+
+def fetch(url, path, good, again=False):
+    """下載原始資料。先存暫存檔，good(暫存檔) 說格式對才換上，錯誤頁不會被當成資料留下來。已經有檔案就不重抓，除非 again。"""
+    path = Path(path)
+    if path.exists() and not again:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(download(url))
+    if not good(tmp):
+        raise ValueError(f"下載到的不是預期的檔案：{url}")
+    swap(tmp, path)
 
 
 def save(path, text):

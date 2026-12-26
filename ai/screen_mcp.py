@@ -1,18 +1,17 @@
 """舊系統沒有匯出功能時的備案：讓 AI 助理看畫面、點選、打字，把資料抄出來。
 只能操作 site/legacy.html 這個模擬系統。按到付款、作廢這類按鈕會被程式擋下，不是靠 AI 自律。
 畫面逐張存到 data/work/screen/。需要 Chrome。"""
+
 import atexit
 import base64
-import json
 import re
-import sys
 from pathlib import Path
 
+import mcp_stdio as mcp
+from chrome import Chrome
+from mcp_stdio import Refused
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "video"))
-import mcp_stdio as mcp  # noqa: E402
-from mcp_stdio import Refused  # noqa: E402
-from record import Chrome  # noqa: E402
 
 W, H = 960, 600
 SAFE = re.compile(r"^(查詢|上一頁|下一頁|明細|關閉)$")  # 只有這些按鈕可以按；沒列到的一律擋下

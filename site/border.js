@@ -1,6 +1,7 @@
 const D=window.DATA;
 const F={year:"",q:"",origin:"",reason:"",product:""},L={year:"年",q:"季",origin:"產地",reason:"原因",product:"品名"};
 const last=D.rows.reduce((m,r)=>r.d>m?r.d:m,""),flags=new Set();
+const YEARS=[...new Set(D.rows.map(r=>r.d.slice(0,4)))].sort();
 const uniq=k=>{const c={};D.rows.forEach(r=>[].concat(r[k]).forEach(x=>c[x]=(c[x]||0)+1));return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
 const qOf=d=>String(Math.ceil(Number(d.slice(5,7))/3));
 const pick=f=>D.rows.filter(r=>(!f.year||r.d.startsWith(f.year))&&(!f.q||qOf(r.d)===f.q)&&(!f.origin||r.o===f.origin)&&(!f.reason||r.r.includes(f.reason))&&(!f.product||r.p.includes(f.product))).sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:a.i-b.i);
@@ -18,7 +19,7 @@ const src=o=>"來源："+o.y+" 年報第 "+o.r.printed+" 頁"+(o.r.method==="ocr
 const LIMIT="抽驗是挑著驗的，不是隨機抽樣，所以比率高低不等於哪個國家比較危險。";
 const col=(x,y,w,h)=>{const r=Math.min(4,h,w/2);return"M"+x+","+(y+h)+"V"+(y+r)+"Q"+x+","+y+" "+(x+r)+","+y+"H"+(x+w-r)+"Q"+(x+w)+","+y+" "+(x+w)+","+(y+r)+"V"+(y+h)+"Z"};
 const row=(x,y,w,h)=>{const r=Math.min(4,w);return"M"+x+","+y+"H"+(x+w-r)+"Q"+(x+w)+","+y+" "+(x+w)+","+(y+r)+"V"+(y+h-r)+"Q"+(x+w)+","+(y+h)+" "+(x+w-r)+","+(y+h)+"H"+x+"Z"};
-function months(rows){const box=$("#month"),c={};rows.forEach(r=>{const k=r.d.slice(0,7);c[k]=(c[k]||0)+1});const ks=[];const a=F.year||"2023",b=F.year||last.slice(0,4);
+function months(rows){const box=$("#month"),c={};rows.forEach(r=>{const k=r.d.slice(0,7);c[k]=(c[k]||0)+1});const ks=[];const a=F.year||YEARS[0],b=F.year||last.slice(0,4);
  for(let y=+a;y<=+b;y++)for(let m=1;m<=12;m++){const k=y+"-"+String(m).padStart(2,"0");if(k<=last.slice(0,7)&&(!F.q||Math.ceil(m/3)==F.q))ks.push(k)}
  const W=860,H=190,mx=Math.max(1,...ks.map(k=>c[k]||0)),st=Math.max(1,Math.ceil(mx/3/10)*10),tp=mx<10?mx:Math.ceil(mx/st)*st,s=S("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"每月公布件數"}),y=v=>160-v/tp*145,step=(W-40)/ks.length,w=Math.min(24,step-2);
  for(let v=0;v<=tp;v+=mx<10?tp:st){s.append(S("line",{x1:34,x2:W,y1:y(v),y2:y(v),stroke:"#e3e5e9"}),S("text",{x:28,y:y(v)+4,"text-anchor":"end"},v))}
@@ -71,11 +72,12 @@ function cleanView(){const s=D.stats,T=D.trial,m=$("#clean"),card=(h,p,t)=>{cons
  if(RY.length)card("PDF 年報：有文字的、抽不出文字的，都讀成同一種表","把有文字的年報也當成圖片辨識一次，再跟原文字逐格比對："+cells+" 格中對了 "+right+" 格。辨識設定是看著這幾頁調的，換別的版面要重新量。",[["年度","PDF 種類","讀法","國家列數","加總驗算"],...RY.map(y=>[y,REP[y].method==="text"?"有文字":"抽不出文字",REP[y].method==="text"?"直接取字":"文字辨識",REP[y].rows.length,REP[y].problems.length?"⚠ "+REP[y].problems.join("；"):"✓ 通過"])]);
  const rc=Object.entries(D.reconcile||{});if(rc.length)card("兩個來源對帳","年報附表列出當年每一則公告，跟開放資料逐筆比對產地與品名。",[["年度","年報 PDF","開放資料","一致","只在一邊出現"],...rc.map(([y,c])=>[y,c.pdf+" 筆",c.data+" 筆",c.same+" 筆",c.only_pdf.length+c.only_data.length+" 筆"])]);
  const ph=D.photos;if(ph&&ph.tried)card("照片：讀出檢驗標籤，跟表格核對","隨機抽 "+ph.tried+" 張，成功下載 "+ph.read+" 張，其中 "+ph.labels+" 張拍到檢驗標籤。案號年份和品名都跟表格一致的有 "+ph.agree+" 張，其餘標出來請人看原圖。沒有標籤的照片不猜。",[["案號","表格品名","結果"],...D.rows.filter(r=>r.l&&!(r.l.year_ok&&r.l.name_ok)).map(r=>[r.l.case,r.p,[r.l.year_ok?"":"年份不一致",r.l.name_ok?"":"標籤上沒讀到相同品名"].filter(Boolean).join("、")])]);
+ if(D.undated.length)card("沒有公布日期","這 "+D.undated.length+" 筆的日期讀不出來，沒有算進上面的件數："+D.undated.join("、"));
  card("這份資料不能回答什麼",LIMIT+" 年報只有按年、按國家的總檢驗批數，所以按月、按品名或按原因的不合格率一樣算不出來。")}
-[["year",["2023","2024","2025","2026"].filter(y=>D.rows.some(r=>r.d.startsWith(y))),"全部年份"],["q",["1","2","3","4"],"全部季"],["origin",uniq("o"),"全部產地"],["reason",uniq("r"),"全部原因"]].forEach(([k,o,all])=>{const s=el("select");s.dataset.k=k;s.setAttribute("aria-label",L[k]);s.append(new Option(all,""));o.forEach(x=>s.append(new Option(k==="q"?"第 "+x+" 季":x,x)));s.onchange=()=>{F[k]=s.value;draw()};$("#filters").append(s)});
+[["year",YEARS,"全部年份"],["q",["1","2","3","4"],"全部季"],["origin",uniq("o"),"全部產地"],["reason",uniq("r"),"全部原因"]].forEach(([k,o,all])=>{const s=el("select");s.dataset.k=k;s.setAttribute("aria-label",L[k]);s.append(new Option(all,""));o.forEach(x=>s.append(new Option(k==="q"?"第 "+x+" 季":x,x)));s.onchange=()=>{F[k]=s.value;draw()};$("#filters").append(s)});
 {const p=el("input");p.dataset.k="product";p.placeholder="品名包含…";p.oninput=()=>{F.product=p.value.trim();draw()};const c=el("button","清除");c.onclick=()=>{for(const k in F)F[k]="";draw()};$("#filters").append(p,c)}
 $("#asof").textContent="資料到 "+last+"，抓取日 "+D.fetched+"。";cleanView();draw();
-start({scene:"border",understand:Agent.understand,run,F,actions:["filter","top","compare","rate","rate_top","photo","flag","define","reset","refuse","ask"],lists:{year:["2023","2024","2025","2026"],q:["1","2","3","4"],origin:uniq("o"),reason:uniq("r"),product:null},
+start({scene:"border",understand:Agent.understand,run,F,actions:["filter","top","compare","rate","rate_top","photo","flag","define","reset","refuse","ask"],lists:{year:YEARS,q:["1","2","3","4"],origin:uniq("o"),reason:uniq("r"),product:null},
  examples:["只看今年日本的農藥殘留","跟去年同期比","打開第一筆的照片","2025年哪個國家不合格率最高"],
  tests:["只看今年日本的農藥殘留","跟去年同期比","草莓有幾件","全部","2024年第三季越南","哪個原因最多","哪個國家不合格率最高","明年會怎樣","件數怎麼算","打開第一筆的照片","最多的是哪個","全部","去年中國的重金屬","全部","2024年日本不合格率","2026年不合格率","全部","日本草莓的不合格率","哪國最危險","標記第2筆","全部","火星來的隕石"],
  demo:["只看今年日本的農藥殘留","跟去年同期比","全部","2025年哪個國家不合格率最高"]});

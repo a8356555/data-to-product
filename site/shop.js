@@ -57,14 +57,19 @@ function run(u){mark=null;const f=u.f||{};
  return say(scope()+"，商品淨銷售 "+gbp(o.net)+"。","改變篩選")}
 {const s=D.stats,k=s.kinds,o=calc({}),n=v=>num(v)+" 列";
  card("每一英鎊都有去處","讀進 "+num(s.lines)+" 列，每一列只歸到一類。各類金額加起來，剛好等於直接加總的 "+gbp(s.raw)+"。",[["分類","列數","金額","處理"],["商品銷售",n(k.sale),gbp(o.b[3]),"計入"],["取消與退貨",n(k.cancel),gbp(o.b[4]),"扣除"],["兩張表重複的發票",n(k.overlap),gbp(o.b[0]),"只算一次"],["運費、手續費、禮券、測試",n(k.other),gbp(o.b[2]),"不算商品銷售"],["壞帳調整",n(k.baddebt),gbp(o.b[1]),"不算商品銷售"],["單價為 0",n(k.zero),"£0","多半是報廢或盤點，金額不受影響"]]);
- card("原本有多亂",null,[["問題","數量","怎麼處理"],["兩張工作表有重疊日期",num(s.same_invoices)+" 張發票","逐列比對，內容不同的有 "+s.differ+" 張，所以可以放心只留一份"],["同一商品有多種名稱",num(s.many_names)+" 個","用最常見的名稱"],["沒有客戶編號",n(s.no_customer),"照樣計入銷售，但退貨無法比對"],["同一張發票裡完全相同的列",n(s.repeat_lines),"可能是真的買兩次，只提醒，不刪除"],["單價 0 且數量為負",num(s.written_off)+" 件","不影響銷售額，另列"]]);
+ card("原本有多亂",null,[["問題","數量","怎麼處理"],["兩張工作表有重疊日期",num(s.same_invoices)+" 張發票","逐列比對過，內容完全相同，只算一份"],["同一商品有多種名稱",num(s.many_names)+" 個","用最常見的名稱"],["沒有客戶編號",n(s.no_customer),"照樣計入銷售，但退貨無法比對"],["同一張發票裡完全相同的列",n(s.repeat_lines),"可能是真的買兩次，只提醒，不刪除"],["單價 0 且數量為負",num(s.written_off)+" 件","不影響銷售額，另列"]]);
  card("退貨找原訂單","同一客戶、同一商品，先前買過且數量足夠，才算找到。",[["結果","筆數"],["找到",num(s.match.found)],["找不到",num(s.match.not_found)],["沒有客戶編號",num(s.match.no_customer)]]);
+ const R=REC,M=R.methods,h=(k,w)=>M[k][w]?M[k][w].hits.toFixed(2):"—（只推買過的）",g=M.model.all,W=M.model.new;
+ card("下個月會買什麼：模型有沒有比簡單規則好","對每位客戶推薦 "+R.top+" 個商品，看接下來 "+R.days+" 天真的買了幾個。用最後三個月考，訓練時沒有用到這三個月。只算那個月有來買、以前也買過的客戶。\n模型比「再推他買過的」平均多中 "+g.vs_simple+" 個（95% 誤差範圍 "+g.vs_simple_95.join(" 到 ")+"），新商品比「推熱門的」多中 "+W.vs_simple+" 個（"+W.vs_simple_95.join(" 到 ")+"）。差距不大，值不值得多維護一個模型，要看多賣一個賺多少。",
+  [["做法","10 個裡平均買了幾個","只算他沒買過的商品"],["推最近最熱門的",h("popular","all"),h("popular","new")],["再推他買過的",h("again","all"),h("again","new")],["推跟他買過的相似的",h("similar","all"),h("similar","new")],["機器學習排序",h("model","all"),h("model","new")]]);
+ card("實際推薦長這樣","隨機抽 "+R.examples.length+" 位客戶，不是挑好看的。✓ 是接下來 "+R.days+" 天真的買了。",[["客戶","推薦的 "+R.top+" 個"],...R.examples.map(x=>["來過 "+x.visits+" 天，買過 "+x.kinds+" 種",x.top.map(([n,old,hit])=>(hit?"✓ ":"")+n+(old?"":"（新的）")).join("、")])]);
  card("這份資料不能回答什麼","沒有成本，所以算不出利潤。沒有進貨和期初庫存，所以算不出存貨。沒有金流入帳紀錄，所以不能核對平台撥款。")}
-select("year",["2009","2010","2011"],"全部年份",F,draw);select("month",["1","2","3","4","5","6","7","8","9","10","11","12"],"全部月份",F,draw,x=>x+" 月");select("country",D.places,"全部國家",F,draw);
+const YEARS=[...new Set(D.months.map(m=>m.slice(0,4)))];
+select("year",YEARS,"全部年份",F,draw);select("month",["1","2","3","4","5","6","7","8","9","10","11","12"],"全部月份",F,draw,x=>x+" 月");select("country",D.places,"全部國家",F,draw);
 {const p=el("input");p.dataset.k="product";p.placeholder="商品英文名稱或貨號";p.onchange=()=>{F.product=p.value.trim();draw()};const c=el("button","清除");c.onclick=()=>{for(const k in F)F[k]="";draw()};$("#filters").append(p,c)}
 $("#asof").textContent=D.first+" 到 "+D.last+"。";draw();
 window.bridgeGap=f=>{const s=steps(calc({...F,...f}));return s.slice(0,4).reduce((a,x)=>a+x[1],0)-s[4][1]};
-start({scene:"shop",understand,run,F,actions:["filter","top","refund","refund_top","compare","why","define","reset","refuse","ask"],lists:{year:["2009","2010","2011"],month:["1","2","3","4","5","6","7","8","9","10","11","12"],country:D.places,product:null},
+start({scene:"shop",understand,run,F,actions:["filter","top","refund","refund_top","compare","why","define","reset","refuse","ask"],lists:{year:YEARS,month:["1","2","3","4","5","6","7","8","9","10","11","12"],country:D.places,product:null},
  examples:["為什麼報表數字不一樣","2011年德國賣多少","跟去年同期比","退貨最多的商品"],
  tests:["為什麼報表數字不一樣","2011年德國賣多少","跟去年同期比","全部","退貨最多的商品","哪個國家賣最多","2010年11月","全部","LUNCH BAG 賣多少","為什麼不一樣","全部","2011年","跟去年比","全部","法國退貨多少","全部","利潤多少","庫存還有多少","明年會賣多少","淨銷售怎麼算","火星賣多少","賣最好的商品"],
  demo:["為什麼報表數字不一樣","2011年德國賣多少","跟去年同期比"]});

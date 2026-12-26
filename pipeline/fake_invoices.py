@@ -1,9 +1,14 @@
 """用真實付款紀錄畫出「模擬發票」圖檔，辨識後跟帳上核對，量讀對幾張、抓到幾張改過金額的。
 .venv/bin/python pipeline/fake_invoices.py   先跑過 payables.py"""
-import json, random, re, sqlite3
+
+import json
+import random
+import re
+import sqlite3
 from pathlib import Path
 
-from fast import save
+from fast import load_js, save, save_js
+from ocr import reader
 
 ROOT = Path(__file__).resolve().parent.parent
 DIR, SITE = ROOT / "data/work/invoices", ROOT / "site"
@@ -14,6 +19,7 @@ COUNT, CHANGED = 60, 15
 def draw(rng, no, item, vendor, area, date, amount):
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
     fonts = [f for f in FONTS if Path(f).exists()]
     path = rng.choice(fonts)
     f = lambda s: ImageFont.truetype(path, s, index=3)  # 3 = 繁體
@@ -33,11 +39,11 @@ def draw(rng, no, item, vendor, area, date, amount):
     # 模擬手機翻拍：陰影、雜訊、模糊、歪斜
     a = np.asarray(im).astype(float)
     g = np.random.default_rng(rng.randrange(1 << 30))
-    a *= np.linspace(1, rng.uniform(.6, .95), a.shape[1])[None, :, None]
+    a *= np.linspace(1, rng.uniform(0.6, 0.95), a.shape[1])[None, :, None]
     a += g.normal(0, rng.uniform(3, 16), a.shape)
-    im = Image.fromarray(a.clip(0, 255).astype("uint8")).filter(ImageFilter.GaussianBlur(rng.uniform(.2, 1.6)))
+    im = Image.fromarray(a.clip(0, 255).astype("uint8")).filter(ImageFilter.GaussianBlur(rng.uniform(0.2, 1.6)))
     im = im.rotate(rng.uniform(-4, 4), expand=True, fillcolor=(110, 105, 100))
-    s = rng.uniform(.6, 1)
+    s = rng.uniform(0.6, 1)
     return im.resize((int(im.width * s), int(im.height * s)))
 
 
@@ -50,9 +56,7 @@ def read(lines):
 
 
 def main():
-    import numpy as np
-    from rapidocr import RapidOCR
-    engine = RapidOCR(params={"Global.log_level": "error"})
+    see = reader()
     rng = random.Random(20190118)
     db = sqlite3.connect(ROOT / "data/payables.db")
     pool = db.execute("select id, vendor, area, inv_date, inv from item where comparable = 1 and abs(gr - inv) <= 1 and inv >= 100 order by id").fetchall()
@@ -69,26 +73,30 @@ def main():
             printed = swap if n % 2 and swap != int(inv) else round(inv * 1.1)
         im = draw(rng, f"SIM-{n + 1:04d}", item, vendor, area, date, printed)
         im.save(DIR / f"{n + 1:04d}.jpg", quality=70)
-        r = engine(np.array(im)[:, :, ::-1])
-        lines = list(r.txts or [])
+        lines = [x["text"] for x in see(im)]
         po, total = read(lines)
         verdict = "unread" if po is None or total is None else "unknown_po" if po not in ledger else "ok" if abs(ledger[po] - total) <= 1 else "diff"
         res.append({"no": n + 1, "item": item, "changed": n in changed, "printed": printed, "ledger": inv, "po": po, "total": total, "verdict": verdict, "lines": lines})
     show = next(r for r in res if r["changed"] and r["verdict"] == "diff"), next(r for r in res if not r["changed"] and r["verdict"] == "ok")
     for r in show:
         (SITE / "img" / f"sim-{r['no']:04d}.jpg").write_bytes((DIR / f"{r['no']:04d}.jpg").read_bytes())
-    out = {"count": COUNT, "po_right": sum(r["po"] == r["item"] for r in res), "total_right": sum(r["total"] == r["printed"] for r in res),
-           "changed": CHANGED, "caught": sum(r["changed"] and r["verdict"] == "diff" for r in res),
-           "false": sum(not r["changed"] and r["verdict"] == "diff" for r in res), "to_person": sum(r["verdict"] in ("unread", "unknown_po") for r in res),
-           "show": [{k: r[k] for k in ("no", "po", "total", "ledger", "verdict")} for r in show]}
-    (ROOT / "data/work/invoices.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    out = {
+        "count": COUNT,
+        "po_right": sum(r["po"] == r["item"] for r in res),
+        "total_right": sum(r["total"] == r["printed"] for r in res),
+        "changed": CHANGED,
+        "caught": sum(r["changed"] and r["verdict"] == "diff" for r in res),
+        "false": sum(not r["changed"] and r["verdict"] == "diff" for r in res),
+        "to_person": sum(r["verdict"] in ("unread", "unknown_po") for r in res),
+        "show": [{k: r[k] for k in ("no", "po", "total", "ledger", "verdict")} for r in show],
+    }
+    save(ROOT / "data/work/invoices.json", json.dumps(res, ensure_ascii=False, indent=1))
     p = SITE / "payables-data.js"
-    data = json.loads(p.read_text().removeprefix("window.AP="))
-    data["ocr"] = out
-    save(p, "window.AP=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    save_js(p, "AP", load_js(p) | {"ocr": out})
     print(json.dumps(out, ensure_ascii=False))
     for r in res:
-        if r["po"] != r["item"] or r["total"] != r["printed"]: print({k: r[k] for k in r})
+        if r["po"] != r["item"] or r["total"] != r["printed"]:
+            print({k: r[k] for k in r})
 
 
 if __name__ == "__main__":

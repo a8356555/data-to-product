@@ -2,20 +2,18 @@
 .venv/bin/python video/record.py [payables shop border]
 已登入 AI 模型時會用模型理解句子（會收費），否則用固定規則；片尾會寫明是哪一種。
 只用 Python 內建功能和 Chrome：用 Chrome 截圖、用 Chrome 壓成 H.264，再由這裡包成 MP4。"""
+
 import base64
-import fcntl
 import json
-import os
 import struct
-import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "ai"))
 import serve  # noqa: E402  先加入路徑才找得到
+from chrome import Chrome  # noqa: E402
 
 W, H, SCALE, FPS = 1280, 720, 1.5, 15
 OUT_W, OUT_H = int(W * SCALE), int(H * SCALE)
@@ -69,56 +67,6 @@ SCRIPT = {
 END = "把散亂的資料，變成對得起來的數字"
 
 
-class Chrome:
-    """透過管線控制 Chrome（--remote-debugging-pipe），不用另外裝套件。"""
-
-    def __init__(self, profile):
-        high = lambda fd: fcntl.fcntl(fd, fcntl.F_DUPFD, 20)
-        (cr, pw), (pr, cw) = os.pipe(), os.pipe()
-        r, w = high(cr), high(cw)
-        cmd = ["google-chrome", "--headless=new", "--remote-debugging-pipe", f"--user-data-dir={profile}", "--hide-scrollbars", "--force-color-profile=srgb", "about:blank"]
-        self.proc = subprocess.Popen(["bash", "-c", f'exec "$@" 3<&{r} 4>&{w}', "chrome", *cmd], pass_fds=(r, w), stderr=subprocess.DEVNULL)
-        for fd in (cr, cw, r, w):
-            os.close(fd)
-        self.w, self.r, self.id = os.fdopen(pw, "wb", 0), os.fdopen(pr, "rb"), 0
-        self.buf = b""
-
-    def call(self, method, session=None, **params):
-        self.id += 1
-        msg = {"id": self.id, "method": method, "params": params, **({"sessionId": session} if session else {})}
-        self.w.write(json.dumps(msg).encode() + b"\0")
-        while True:
-            while b"\0" not in self.buf:
-                chunk = self.r.read1(1 << 20)
-                if not chunk:
-                    raise RuntimeError("Chrome 結束了")
-                self.buf += chunk
-            line, self.buf = self.buf.split(b"\0", 1)
-            m = json.loads(line)
-            if m.get("id") == self.id:
-                if "error" in m:
-                    raise RuntimeError(m["error"])
-                return m["result"]
-
-    def page(self, url):
-        t = self.call("Target.createTarget", url=url)["targetId"]
-        return Page(self, self.call("Target.attachToTarget", targetId=t, flatten=True)["sessionId"])
-
-
-class Page:
-    def __init__(self, chrome, session):
-        self.c, self.s = chrome, session
-
-    def js(self, code):
-        r = self.c.call("Runtime.evaluate", self.s, expression=code, awaitPromise=True, returnByValue=True)
-        if "exceptionDetails" in r:
-            raise RuntimeError(r["exceptionDetails"]["exception"].get("description", r))
-        return r["result"].get("value")
-
-    def shot(self):
-        return base64.b64decode(self.c.call("Page.captureScreenshot", self.s, format="png")["data"])
-
-
 OVERLAY = """
 document.head.append(Object.assign(document.createElement('style'),{textContent:`
  #cap{position:fixed;left:0;right:0;bottom:0;height:60px;background:#14213d;color:#fff;font-size:25px;font-weight:600;display:flex;align-items:center;justify-content:center;z-index:98}
@@ -135,7 +83,6 @@ def shoot(page, scene, frames):
     s = SCRIPT[scene]
     q = lambda x: json.dumps(x, ensure_ascii=False)
     hold = lambda sec: frames.append((page.shot(), max(1, round(sec * FPS))))
-    page.js("window.ready||0")
     page.js(OVERLAY)
     ai = page.js("AI")
     title, problem, source = s["title"]
@@ -148,7 +95,9 @@ def shoot(page, scene, frames):
         page.js(f"cap({q(caption)})")
         if kind == "clean":
             page.js("document.querySelector('[data-v=clean]').click()")
-            page.js(f"(()=>{{const c=document.querySelectorAll('#clean .card')[{what}];document.querySelectorAll('#clean .card').forEach(x=>x.style.outline='');c.style.outline='3px solid #e09f3e';scrollTo(0,c.getBoundingClientRect().top+scrollY-70)}})()")
+            page.js(
+                f"(()=>{{const c=document.querySelectorAll('#clean .card')[{what}];document.querySelectorAll('#clean .card').forEach(x=>x.style.outline='');c.style.outline='3px solid #e09f3e';scrollTo(0,c.getBoundingClientRect().top+scrollY-70)}})()"
+            )
             page.js("Promise.all([...document.images].map(i=>i.decode().catch(()=>0)))")
             hold(4.2)
         elif kind == "dash":
@@ -169,13 +118,16 @@ def shoot(page, scene, frames):
     hold(5)
 
 
-ENCODER = """
+ENCODER = (
+    f"const OUT_W={OUT_W},OUT_H={OUT_H},FPS={FPS};"
+    + """
 (async()=>{const o=window.out=[];const enc=window.enc=new VideoEncoder({error:e=>window.err=String(e),output:(c,m)=>{const b=new Uint8Array(c.byteLength);c.copyTo(b);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));
  if(m&&m.decoderConfig&&m.decoderConfig.description&&!window.avcc){const d=m.decoderConfig.description,a=new Uint8Array(d.buffer||d,d.byteOffset||0,d.byteLength);window.avcc=btoa(String.fromCharCode(...a))}
  o.push([c.type==='key',btoa(s)])}});
- const cfg={codec:'avc1.640028',width:%d,height:%d,framerate:%d,bitrate:5000000,latencyMode:'quality',avc:{format:'avc'}};if(!(await VideoEncoder.isConfigSupported(cfg)).supported)throw Error('不支援 H.264');enc.configure(cfg);window.n=0;
- window.add=async(png,count)=>{const b=await createImageBitmap(await(await fetch('data:image/png;base64,'+png)).blob());for(let i=0;i<count;i++){const f=new VideoFrame(b,{timestamp:Math.round(window.n*1e6/%d),duration:Math.round(1e6/%d)});enc.encode(f,{keyFrame:window.n%%(%d*4)===0});f.close();window.n++}b.close();while(enc.encodeQueueSize>30)await new Promise(r=>setTimeout(r,5));if(window.err)throw Error(window.err)};return 1})()
-""" % (OUT_W, OUT_H, FPS, FPS, FPS, FPS)
+ const cfg={codec:'avc1.640028',width:OUT_W,height:OUT_H,framerate:FPS,bitrate:5000000,latencyMode:'quality',avc:{format:'avc'}};if(!(await VideoEncoder.isConfigSupported(cfg)).supported)throw Error('不支援 H.264');enc.configure(cfg);window.n=0;
+ window.add=async(png,count)=>{const b=await createImageBitmap(await(await fetch('data:image/png;base64,'+png)).blob());for(let i=0;i<count;i++){const f=new VideoFrame(b,{timestamp:Math.round(window.n*1e6/FPS),duration:Math.round(1e6/FPS)});enc.encode(f,{keyFrame:window.n%(FPS*4)===0});f.close();window.n++}b.close();while(enc.encodeQueueSize>30)await new Promise(r=>setTimeout(r,5));if(window.err)throw Error(window.err)};return 1})()
+"""
+)
 
 
 def mp4(samples, avcc):
@@ -186,13 +138,29 @@ def mp4(samples, avcc):
     n, tick = len(samples), 1000
     dur, ts = n * tick, FPS * tick
     matrix = u32(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
-    entry = box(b"avc1", bytes(6), struct.pack(">H", 1), bytes(16), struct.pack(">HHIIIH", OUT_W, OUT_H, 0x480000, 0x480000, 0, 1), bytes(32), struct.pack(">Hh", 24, -1), box(b"avcC", avcc))
+    entry = box(
+        b"avc1",
+        bytes(6),
+        struct.pack(">H", 1),
+        bytes(16),
+        struct.pack(">HHIIIH", OUT_W, OUT_H, 0x480000, 0x480000, 0, 1),
+        bytes(32),
+        struct.pack(">Hh", 24, -1),
+        box(b"avcC", avcc),
+    )
     keys = [i + 1 for i, (k, _) in enumerate(samples) if k]
     ftyp = box(b"ftyp", b"isom", u32(512), b"isomavc1mp42")
 
     def moov(offset):
-        stbl = box(b"stbl", full(b"stsd", u32(1), entry), full(b"stts", u32(1, n, tick)), full(b"stss", u32(len(keys), *keys)), full(b"stsc", u32(1, 1, n, 1)),
-                   full(b"stsz", u32(0, n, *[len(b) for _, b in samples])), full(b"stco", u32(1, offset)))
+        stbl = box(
+            b"stbl",
+            full(b"stsd", u32(1), entry),
+            full(b"stts", u32(1, n, tick)),
+            full(b"stss", u32(len(keys), *keys)),
+            full(b"stsc", u32(1, 1, n, 1)),
+            full(b"stsz", u32(0, n, *[len(b) for _, b in samples])),
+            full(b"stco", u32(1, offset)),
+        )
         minf = box(b"minf", full(b"vmhd", bytes(8), flags=1), box(b"dinf", full(b"dref", u32(1), full(b"url ", flags=1))), stbl)
         mdia = box(b"mdia", full(b"mdhd", u32(0, 0, ts, dur), struct.pack(">HH", 0x55C4, 0)), full(b"hdlr", u32(0), b"vide", bytes(12), b"video\0"), minf)
         tkhd = full(b"tkhd", u32(0, 0, 1, 0, dur), bytes(16), matrix, u32(OUT_W << 16, OUT_H << 16), flags=3)
@@ -214,10 +182,7 @@ def main():
         for name in names:
             p = c.page(f"{base}/{name}.html")
             c.call("Emulation.setDeviceMetricsOverride", p.s, width=W, height=H, deviceScaleFactor=SCALE, mobile=False)
-            for _ in range(100):
-                if p.js("document.readyState==='complete'&&typeof go==='function'"):
-                    break
-                time.sleep(0.1)
+            p.ready()
             frames = []
             shoot(p, name, frames)
             e = c.page(f"{base}/index.html")

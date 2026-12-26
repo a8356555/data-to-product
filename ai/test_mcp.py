@@ -1,5 +1,6 @@
 """MCP 接頭的測試：不用 AI，也不收費。畫面操作的測試需要 Chrome。
 .venv/bin/python -m unittest discover -s ai"""
+
 import json
 import subprocess
 import sys
@@ -11,8 +12,11 @@ HERE = Path(__file__).resolve().parent
 
 def talk(script, *calls):
     """真的啟動伺服器，照 MCP 的順序講話，回傳每個工具呼叫的結果。"""
-    msgs = [{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
-            {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}]
+    msgs = [
+        {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+    ]
     msgs += [{"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}} for i, (n, a) in enumerate(calls, 2)]
     r = subprocess.run([sys.executable, str(HERE / script)], input="\n".join(map(json.dumps, msgs)) + "\n", capture_output=True, text=True, timeout=60)
     out = [json.loads(x) for x in r.stdout.splitlines()]
@@ -22,7 +26,13 @@ def talk(script, *calls):
 
 class PayablesTest(unittest.TestCase):
     def test_answers_match_the_dashboard(self):
-        init, tools, (o, f, e, d) = talk("payables_mcp.py", ("overview", {}), ("find_items", {"rule": "hold", "limit": 3}), ("explain_item", {"id": "4508056976-00040"}), ("draft_inquiry", {"id": "4508056976-00040"}))
+        init, tools, (o, f, e, d) = talk(
+            "payables_mcp.py",
+            ("overview", {}),
+            ("find_items", {"rule": "hold", "limit": 3}),
+            ("explain_item", {"id": "4508056976-00040"}),
+            ("draft_inquiry", {"id": "4508056976-00040"}),
+        )
         self.assertEqual(init["protocolVersion"], "2025-06-18")
         load = lambda r: json.loads(r["content"][0]["text"])
         self.assertEqual(load(o)["counts"]["hold"]["items"], load(f)["total"])
@@ -31,7 +41,14 @@ class PayablesTest(unittest.TestCase):
         self.assertIn("113,890", load(d)["draft"])
 
     def test_read_only_and_bad_input_is_refused(self):
-        _, tools, rs = talk("payables_mcp.py", ("find_items", {"rule": "x"}), ("find_items", {"vendor": "vendor_9999"}), ("explain_item", {"id": "1' or 1=1"}), ("find_items", {"sql": "drop"}), ("explain_item", {}))
+        _, tools, rs = talk(
+            "payables_mcp.py",
+            ("find_items", {"rule": "x"}),
+            ("find_items", {"vendor": "vendor_9999"}),
+            ("explain_item", {"id": "1' or 1=1"}),
+            ("find_items", {"sql": "drop"}),
+            ("explain_item", {}),
+        )
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
         self.assertTrue(all(r["isError"] for r in rs))
 
