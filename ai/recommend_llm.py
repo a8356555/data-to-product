@@ -1,16 +1,17 @@
 """讓 Claude 重排推薦名單，跟簡單規則、機器學習比成績。同樣的客戶、同樣的 30 個候選商品。
 .venv/bin/python ai/recommend_llm.py estimate [客戶數]                 估多少錢，不連線、不收費
-.venv/bin/python ai/recommend_llm.py run [客戶數] [opus|haiku]        會收費；結果存到 data/recommend-llm.json"""
+.venv/bin/python ai/recommend_llm.py run [客戶數] [haiku|opus]        用這台電腦上已登入的 Claude Code，會用到你的 Claude 額度；結果存到 data/recommend-llm.json"""
 
 import json
+import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pipeline"))
-import anthropic  # noqa: E402
 import numpy as np  # noqa: E402
 import recommend as rec  # noqa: E402
 from fast import save  # noqa: E402
@@ -63,19 +64,21 @@ def picked(reply, shown):
     return [int(shown[n - 1]) for n in good[: rec.TOP]]
 
 
-def ask(client, name, q):
-    extra = {"fallbacks": "default", "betas": ["server-side-fallback-2026-07-01"]} if name.startswith("claude-opus") else {}
-    r = client.beta.messages.create(
-        model=name,
-        max_tokens=4000,
-        system=SYSTEM,
-        messages=[{"role": "user", "content": q["text"]}],
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        **extra,
-    )
-    if r.stop_reason != "end_turn":
-        raise ValueError(f"stop_reason={r.stop_reason}")
-    return picked(json.loads([b.text for b in r.content if b.type == "text"][-1]), q["shown"]), r.usage.input_tokens, r.usage.output_tokens
+def ask(name, q):
+    """沒有工具、不讀個人設定、不留對話紀錄，模型只看得到這一題。"""
+    with tempfile.TemporaryDirectory() as cwd:
+        cmd = ["claude", "-p", q["text"], "--model", name, "--effort", "low", "--system-prompt", SYSTEM, "--json-schema", json.dumps(SCHEMA)]
+        cmd += ["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--max-budget-usd", "0.2", "--output-format", "json"]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, cwd=cwd, stdin=subprocess.DEVNULL)
+    return answer(r.stdout, q["shown"])
+
+
+def answer(text, shown):
+    """Claude Code 的輸出 -> 商品、牌價。沒有照格式回答就當作沒有結果。"""
+    end = json.loads(text)
+    if end.get("is_error") or not end.get("structured_output"):
+        raise ValueError(str(end.get("result"))[:200])
+    return picked(end["structured_output"], shown), end["total_cost_usd"]
 
 
 def main():
@@ -91,15 +94,14 @@ def main():
             low, high = (chars * a * price / 1e6 + len(qs) * b * reply / 1e6 for a, b in ((0.4, 300), (1, 2000)))
             print(f"{name}：{len(qs)} 位客戶，約 US${low:.2f} 到 US${high:.2f}")
         return
-    name, price, reply = MODELS[sys.argv[3] if len(sys.argv) > 3 else "opus"]
-    client = anthropic.Anthropic(timeout=60)
+    name = MODELS[sys.argv[3] if len(sys.argv) > 3 else "haiku"][0]
     began = time.time()
 
     def one(q):
         try:
-            return ask(client, name, q)
-        except (ValueError, anthropic.AnthropicError) as e:
-            print("這位客戶沒有結果：", type(e).__name__, file=sys.stderr)
+            return ask(name, q)
+        except (ValueError, subprocess.TimeoutExpired) as e:
+            print("這位客戶沒有結果：", type(e).__name__, str(e)[:200], file=sys.stderr)
             return None
 
     with ThreadPoolExecutor(4) as pool:
@@ -117,7 +119,8 @@ def main():
         "hits": {k: round(float(np.mean(v)), 3) for k, v in score.items()},
         "llm_vs_model_95": rec.interval(diff, np.arange(len(diff))),
         "seconds": round(time.time() - began, 1),
-        "dollars": round(sum(g[1] * price + g[2] * reply for _, g in done) / 1e6, 3),
+        "llm_vs_again_95": rec.interval(np.array(score["llm"]) - np.array(score["again"]), np.arange(len(done))),
+        "usd_list_price": round(sum(g[1] for _, g in done), 3),
         "note": "這份資料公開很久，模型訓練時可能看過。",
     }
     save(ROOT / "data/recommend-llm.json", json.dumps(out, ensure_ascii=False, indent=1))

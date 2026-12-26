@@ -1,5 +1,5 @@
 [project]
-name = "messy-data-demo"
+name = "data-to-product"
 version = "0"
 description = "把散亂的公司資料整理到一起、互相核對，再接上儀表板、AI 助理、推薦與語音"
 requires-python = ">=3.12"
