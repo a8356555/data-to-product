@@ -19,7 +19,7 @@ git config core.hooksPath .githooks              # 推送前自動跑上面那�
 .venv/bin/python scripts/verify.py               # 打開真正的網頁，逐筆比對網頁與 AI 助理的答案；證據在 verify-out/
 ```
 
-寫法準則與每一條由哪個檢查把關，見 [conventions.md](conventions.md)；這次盤點發現了什麼、檢查有沒有用，見 [audit.md](audit.md)。CI 設定已寫好（`.github/workflows/check.yml`），還沒推到 GitHub，所以還沒在那裡跑過。
+寫法準則與每一條由哪個檢查把關，見 [conventions.md](conventions.md)；這次盤點發現了什麼、檢查有沒有用，見 [audit.md](audit.md)。CI（`.github/workflows/check.yml`）每次推到 GitHub 都會跑，已經跑過並通過。
 
 ## 用一句話操作
 
