@@ -20,3 +20,5 @@ header a{color:var(--c);font-size:14px}.home{display:grid;grid-template-columns:
 .time{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto;font-size:14px}.time li{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:4px 0 4px 10px;border-left:3px solid var(--c)}.time li.flag{border-color:#c25e00}.time time{color:var(--t2)}
 header p+p{margin-top:6px;max-width:760px}#ex{margin-top:4px}
 @media(max-width:560px){header{flex-direction:column;align-items:flex-start;gap:6px;padding:14px 12px 6px}h1{font-size:20px}nav,main{padding-left:12px;padding-right:12px}.foot{padding:0 12px 20px}button,select,input{min-height:40px}#ex button{padding:6px 12px}.foot a{display:inline-block;padding:4px 0}}
+/* 手機：能操作的對話框放最前面；每月長條圖保持看得清楚的大小，在自己的框裡左右捲 */
+@media(max-width:560px){#dash aside{order:-1}#log{height:auto;max-height:240px}figure{overflow-x:auto}svg[viewBox^="0 0 860"]{width:680px}}

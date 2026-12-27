@@ -54,7 +54,7 @@ function start(s){const{F}=s,me=t=>$("#log").append(el("div",t,"me")),rule=t=>s.
  // 聽到的字只放進輸入框，由使用者看過再送出
  const heard=t=>{$("#q").value=t;$("#q").focus()};
  const R=window.SpeechRecognition||window.webkitSpeechRecognition,m=$("#mic");if(!R){m.disabled=true;m.title="這個瀏覽器不支援語音"}else m.onclick=()=>{const r=new R();r.lang="zh-TW";r.onresult=e=>heard(e.results[0][0].transcript);r.onerror=e=>say("沒聽到，請再試一次或用打字的。("+e.error+")");r.onend=()=>m.textContent="🎤 說話";m.textContent="聽你說…";r.start()};
- say("可以直接問我。我會改變左邊的畫面，並說明做了什麼。");
+ say("可以直接問我。我會改變這一頁的圖表和清單，並說明做了什麼。");
  window.evalRules=list=>list.map(x=>{for(const k in F)F[k]=(x.filters||{})[k]||"";return s.understand(x.text)});
  if(location.hash==="#test"){const e=el("pre",JSON.stringify(s.tests.map(t=>({t,a:s.understand(t).a,say:go(t,true),F:{...F}}))));e.id="out";document.body.append(e)}
  if(location.hash==="#demo")s.demo.forEach(x=>go(x,true));if(location.hash==="#how")document.querySelector('[data-v=clean]').click()}

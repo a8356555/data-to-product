@@ -62,7 +62,7 @@ function run(u){const was=shown;mark=null;const f=u.f||{};
   if(u.a==="flag")return say("要標記第 "+n+" 筆「"+id(r)+"」嗎？","等你確認",[["確認標記",()=>{marked.add(r[0]);draw();say("已標記，只存在這個畫面。","完成")}]]);
   return say("第 "+n+" 筆 "+id(r)+"，"+r[1]+"\n"+fact(r)+"\n要查："+r[12].map(x=>D.rules[x]).join("；"),"打開明細")}
  if(u.a==="why"||u.a==="draft"){const r=u.n?rows[u.n-1]:was;if(!r)return u.n?say("沒有第 "+u.n+" 筆。","沒有更動畫面"):say("你要看哪一筆？例如「第一筆"+(u.a==="why"?"為什麼要查":"寫詢問信")+"」。","需要你再說清楚");mark=r[0];draw();const v=showItem(r,u.a==="draft");
-  if(u.a==="draft")return say(v.id+" 的詢問信草稿在左邊。\n數字都取自核對結果，你可以修改。我不會寄出。","寫好草稿，等你確認");
+  if(u.a==="draft")return say(v.id+" 的詢問信草稿寫好了，放在這一頁的數字下面。\n數字都取自核對結果，你可以修改。我不會寄出。","寫好草稿，等你確認");
   return say(v.id+"\n"+r[12].map(k=>fill(C.info[k].why,v)+"\n建議："+C.info[k].check).join("\n"),"追查原因",[["寫詢問信",()=>run({a:"draft"})]])}
  if(u.a==="top"){const i=COL[u.by]||1;return say(count(rows,i).slice(0,3).map(([k,v],j)=>(j+1)+". "+(i===12?D.rules[k]:k)+"："+num(v)+" 筆").join("\n")+"\n這是待查筆數，往來越多的通常也越多。","排名："+scope())}
  return say(scope()+"，共 "+num(rows.length)+" 筆。","改變篩選")}

@@ -154,6 +154,8 @@ class Run:
             expect(p.js("document.querySelector('#mic').offsetParent"), None, f"{name} 線上版還看得到語音按鈕")
             if "只聽得懂固定的講法" not in p.js("document.querySelector('#mode').textContent"):
                 raise AssertionError(f"{name} 沒有說明線上版只聽得懂固定的講法")
+            if p.js("document.querySelector('aside').getBoundingClientRect().top > document.querySelector('.left').getBoundingClientRect().top"):
+                raise AssertionError(f"{name} 在手機上的對話框被排到內容後面")
             p.js("document.querySelector('#ex button').click()")
             expect(p.js("[...document.querySelectorAll('#log .bot i')].length"), 1, f"{name} 點了例句沒有反應")
             if name == "payables":
