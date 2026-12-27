@@ -11,6 +11,8 @@ import sys
 import tempfile
 import threading
 import time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +25,8 @@ from chrome import Chrome  # noqa: E402
 from fast import load_js, save  # noqa: E402
 
 PAGES = ("payables", "shop", "border")
+SUB = "/data-to-product/"  # GitHub Pages 會把網站放在這個子路徑底下
+PHONE, DESKTOP = 390, 1280
 # 固定句子該做的動作。改規則後如果動作變了，要先確認是故意的，再改這裡
 ACTIONS = {
     "payables": {
@@ -41,9 +45,22 @@ ACTIONS = {
 }
 
 
+class Static(SimpleHTTPRequestHandler):
+    """單純的靜態伺服器，像 GitHub Pages：site/ 放在子路徑底下，沒有 status、ask、hear。"""
+
+    def send_head(self):
+        if not self.path.startswith(SUB):
+            return self.send_error(404)
+        self.path = self.path[len(SUB) - 1 :]
+        return super().send_head()
+
+    def log_message(self, format, *args):  # 找不到 status 是預期的，不用每次印出來
+        pass
+
+
 class Run:
-    def __init__(self, chrome, base):
-        self.c, self.base = chrome, base
+    def __init__(self, chrome, base, online):
+        self.c, self.base, self.web = chrome, base, online
 
     def open(self, name):
         p = self.c.page(f"{self.base}/{name}.html")
@@ -118,6 +135,39 @@ class Run:
         expect({k: v["items"] for k, v in got["counts"].items() if k in ap["count"]}, ap["count"], "各原因筆數")
         return f"{got['items_to_review']:,} 筆"
 
+    def phone(self, name, have="typeof go==='function'"):
+        p = self.c.page(self.web + name, PHONE)
+        p.ready(have)
+        return p
+
+    def online(self):
+        """線上版（靜態伺服器、子路徑、手機寬）：四頁打得開，例句有反應，付款被拒絕，沒有語音按鈕，不會左右超出。"""
+        fits = lambda p, what: expect(p.js("document.documentElement.scrollWidth"), PHONE, f"{what} 在 {PHONE}px 寬時左右超出畫面")
+        p = self.phone("", "!!window.HOME")  # 不寫 index.html：客戶拿到的連結就是這樣
+        expect(p.js("[...document.querySelectorAll('a.card')].map(a=>a.href)"), [f"{self.web}{n}.html" for n in PAGES], "首頁的連結")
+        if not p.js("document.querySelector('#a').textContent"):
+            raise AssertionError("首頁沒有數字")
+        fits(p, "首頁")
+        p.close()
+        for name in PAGES:
+            p = self.phone(name + ".html")
+            expect(p.js("document.querySelector('#mic').offsetParent"), None, f"{name} 線上版還看得到語音按鈕")
+            if "只聽得懂固定的講法" not in p.js("document.querySelector('#mode').textContent"):
+                raise AssertionError(f"{name} 沒有說明線上版只聽得懂固定的講法")
+            p.js("document.querySelector('#ex button').click()")
+            expect(p.js("[...document.querySelectorAll('#log .bot i')].length"), 1, f"{name} 點了例句沒有反應")
+            if name == "payables":
+                before = p.js("JSON.stringify(F)")
+                if "不能付款" not in p.js("go('幫我付款給第一家',true)"):
+                    raise AssertionError("付款的要求沒有被拒絕")
+                expect(p.js("JSON.stringify(F)"), before, "付款的要求改了畫面")
+                p.js("go('第一筆寫詢問信',true)")
+            fits(p, name)
+            p.js("document.querySelector('[data-v=clean]').click()")
+            fits(p, name + "「資料怎麼整理的」")
+            p.close()
+        return f"{len(PAGES) + 1} 頁"
+
     def voice(self, want):
         """假麥克風播放錄音 -> 按「說話」-> 本機轉文字 -> 出現在輸入框，還沒送出。"""
         p = self.open("payables")
@@ -181,14 +231,16 @@ def main():
     out = ROOT / "verify-out" / (sha + ("-dirty" if dirty else ""))
     out.mkdir(parents=True, exist_ok=True)
     s = serve.server(None, ears=ears)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    lines, failed = [], 0
+    web = ThreadingHTTPServer(("127.0.0.1", 0), partial(Static, directory=str(ROOT / "site")))
+    for x in (s, web):
+        threading.Thread(target=x.serve_forever, daemon=True).start()
+    lines, failed, shots = [], 0, [f"{n}.png" for n in PAGES]
     flags = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={Path(a.sound[0]).resolve()}%noloop"] if a.sound else []
     with tempfile.TemporaryDirectory() as profile:
         c = Chrome(profile, *flags)
         try:
-            run = Run(c, f"http://127.0.0.1:{s.server_address[1]}")
-            todo = [run.pages, run.letters, run.numbers, run.bridge, run.forecast, run.assistant]
+            run = Run(c, f"http://127.0.0.1:{s.server_address[1]}", f"http://127.0.0.1:{web.server_address[1]}{SUB}")
+            todo = [run.pages, run.letters, run.numbers, run.bridge, run.forecast, run.assistant, run.online]
             for f, args in [(f, ()) for f in todo] + ([(run.voice, (a.sound[1],))] if a.sound else []):
                 try:
                     lines.append(f"- 通過｜{f.__doc__}（{f(*args)}）")
@@ -197,12 +249,20 @@ def main():
                     lines.append(f"- 失敗｜{f.__doc__} {type(e).__name__}: {e}")
             for name in PAGES:
                 (out / f"{name}.png").write_bytes(run.open(name).shot())
+            for name in ("index", *PAGES):  # 線上版：手機與電腦寬度，整頁
+                for width in (PHONE, DESKTOP):
+                    p = c.page(f"{run.web}{name}.html", width)
+                    p.ready("!!window.HOME" if name == "index" else "typeof go==='function'")
+                    shots.append(f"online-{name}-{width}.png")
+                    (out / shots[-1]).write_bytes(p.shot(full=True))
+                    p.close()
         finally:
             c.close()
             s.shutdown()
+            web.shutdown()
     skipped = ["AI 模型理解句子（要登入、會收費）"] + ([] if a.sound else ["語音（要加 --sound）"])
     head = f"# 驗證 {sha}{'（有還沒 commit 的修改）' if dirty else ''}\n\n{time.strftime('%Y-%m-%d %H:%M')}，真正的 Chrome 與本機伺服器。\n\n"
-    text = head + "\n".join(lines) + "\n\n沒有跑：" + "、".join(skipped) + "。\n要用眼睛看：" + "、".join(f"{n}.png" for n in PAGES) + "。\n"
+    text = head + "\n".join(lines) + "\n\n沒有跑：" + "、".join(skipped) + "。\n要用眼睛看：" + "、".join(shots) + "。\n"
     save(out / "summary.md", text)
     print(text + f"\n證據在 {out.relative_to(ROOT)}/")
     sys.exit(1 if failed else 0)

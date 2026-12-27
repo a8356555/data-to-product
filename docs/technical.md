@@ -37,6 +37,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 ```
 
 - 沒登入，或直接打開 `site/index.html` 時，改用固定規則，畫面會寫明是哪一種。
+- 線上示範：`site/` 可以原樣放到 GitHub Pages（`.github/workflows/pages.yml`，只能手動執行，還沒啟用）。網頁問不到本機伺服器的 `status` 就當成線上版：只用固定規則，畫面寫明只聽得懂固定的講法，不顯示「說話」按鈕。`scripts/verify.py` 會用單純的靜態伺服器、放在 `/data-to-product/` 底下、手機寬度 390px 檢查一次。
 - 送給模型的只有：句子、目前的篩選、動作說明和選項清單（國家、原因、類別等）。不送明細資料。
 - 動作清單在 `ai/scenes.py`。伺服器只聽本機，每次啟動最多問 200 句。模型用 `claude-opus-5-6`，資料會在 Anthropic 保留 30 天。
 - 語音：錄音只送到本機伺服器，用開源的 Whisper small 模型轉成文字，不存檔。不用顯示卡，一句約 2 秒，記憶體約 0.9 GB。用 12 句電腦合成的聲音試：9 句全對、2 句有錯字，1 句把「二零一一年」寫成「2011 年」。比較大的 medium 把那 2 句也聽對了，但一句要 5.6 秒，所以選 small（2026-12-26）。合成的聲音只能確認流程會通，不能當真人的正確率。

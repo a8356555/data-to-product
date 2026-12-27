@@ -24,7 +24,7 @@ const sync=F=>document.querySelectorAll("#filters [data-k]").forEach(e=>{if(e.va
 let AI=null,busy=false;
 function valid(u,actions,lists){if(!u||!actions.includes(u.a))return false;const f=u.f||{};
  return Object.keys(f).every(k=>k in lists&&typeof f[k]==="string"&&f[k].length<=40&&(!lists[k]||lists[k].includes(f[k])))&&(u.clear||[]).every(k=>k in lists)&&(u.n==null||Number.isInteger(u.n)&&u.n>=1)}
-async function askAI(scene,text,F){const r=await fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scene,text,filters:F})});const j=await r.json();if(!r.ok||!j.action)throw Error(j.error||r.status);return j.action}
+async function askAI(scene,text,F){const r=await fetch("ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scene,text,filters:F})});const j=await r.json();if(!r.ok||!j.action)throw Error(j.error||r.status);return j.action}
 // 錄音（再按一次或 15 秒後停止）-> 本機伺服器轉成文字
 let recorder=null;
 async function listen(done){const m=$("#mic");if(recorder)return recorder.stop();
@@ -32,7 +32,7 @@ async function listen(done){const m=$("#mic");if(recorder)return recorder.stop()
  const parts=[],r=recorder=new MediaRecorder(mic),stop=setTimeout(()=>r.stop(),15000);m.textContent="⏹ 說完了";
  r.ondataavailable=e=>parts.push(e.data);
  r.onstop=async()=>{clearTimeout(stop);recorder=null;mic.getTracks().forEach(t=>t.stop());m.textContent="轉成文字…";m.disabled=true;
-  try{const a=await fetch("/hear",{method:"POST",headers:{"Content-Type":r.mimeType||"audio/webm"},body:new Blob(parts)}),j=await a.json();if(!a.ok)throw Error(j.error);if(j.text)done(j.text);else say("沒聽到，請再試一次或用打字的。")}
+  try{const a=await fetch("hear",{method:"POST",headers:{"Content-Type":r.mimeType||"audio/webm"},body:new Blob(parts)}),j=await a.json();if(!a.ok)throw Error(j.error);if(j.text)done(j.text);else say("沒聽到，請再試一次或用打字的。")}
   catch(e){say("這次沒有轉成文字，請再試一次或用打字的。（"+e.message+"）")}m.disabled=false;m.textContent="🎤 說話"};
  r.start()}
 // s: {scene, understand, run, actions, lists, F, examples, tests, demo}
@@ -41,8 +41,13 @@ function start(s){const{F}=s,me=t=>$("#log").append(el("div",t,"me")),rule=t=>s.
  const go=(t,fixed)=>{me(t);if(!AI||fixed)return rule(t);return(async()=>{busy=true;const w=el("div","想一下…","bot");$("#log").append(w);$("#log").scrollTop=1e9;let u=null;
    try{u=await askAI(s.scene,t,F)}catch(e){console.warn(e)}w.remove();busy=false;
    if(!valid(u,s.actions,s.lists)){say("AI 模型這次沒有給出可用的結果，這句改用固定規則。","改用規則");return rule(t)}return s.run(u)})()};window.go=go;
- let SPEECH=null;const mode=()=>{$("#mode").textContent=(AI?"目前由 AI 模型（"+AI+"）理解句子。只送出你的句子、目前的篩選和選項清單，不送明細資料。":"目前用固定規則理解句子，沒有連到 AI 模型。")+"只能做已登記的動作，數字一律由程式計算。"+(SPEECH?"按「說話」時，聲音在這台電腦上轉成文字，不會傳出去，也不會存檔。":"按「說話」時用瀏覽器內建的語音，聲音會送到瀏覽器廠商。");$("#mic").title=SPEECH?"在這台電腦上辨識":"使用瀏覽器內建語音辨識，聲音會送到瀏覽器廠商"};mode();
- if(location.protocol.startsWith("http")&&location.hash!=="#test")window.ready=fetch("/status").then(r=>r.json()).then(j=>{AI=j.model||null;SPEECH=j.speech||null;window.SPEECH_READY=()=>SPEECH;if(SPEECH){$("#mic").disabled=false;$("#mic").onclick=()=>listen(heard)}mode()}).catch(()=>{});
+ // 線上版＝連不到本機伺服器（例如放在 GitHub Pages）。沒有 AI 模型也沒有本機語音；語音按鈕要藏起來，因為瀏覽器內建語音會把聲音送到瀏覽器廠商。
+ // 網址用相對路徑，放在子路徑底下也找得到；在問到本機伺服器以前，先當成線上版
+ let SPEECH=null,ONLINE=location.protocol.startsWith("http")&&location.hash!=="#test";const hint=el("small","聽得懂的講法，點一下就會問：");$("#ex").before(hint);
+ const mode=()=>{$("#mic").hidden=ONLINE;hint.hidden=!ONLINE;$("aside h2").textContent=ONLINE?"打字或點例句操作":"用說的或打字操作";
+  if(ONLINE)return $("#mode").textContent="這是線上示範，沒有連到 AI 模型，也不能用說的。目前只聽得懂固定的講法，換個說法可能聽不懂；上面的例句都可以直接點。只能做已登記的動作，數字一律由程式計算。";
+  $("#mode").textContent=(AI?"目前由 AI 模型（"+AI+"）理解句子。只送出你的句子、目前的篩選和選項清單，不送明細資料。":"目前用固定規則理解句子，沒有連到 AI 模型。")+"只能做已登記的動作，數字一律由程式計算。"+(SPEECH?"按「說話」時，聲音在這台電腦上轉成文字，不會傳出去，也不會存檔。":"按「說話」時用瀏覽器內建的語音，聲音會送到瀏覽器廠商。");$("#mic").title=SPEECH?"在這台電腦上辨識":"使用瀏覽器內建語音辨識，聲音會送到瀏覽器廠商"};mode();
+ if(ONLINE)window.ready=fetch("status").then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(j=>{ONLINE=false;AI=j.model||null;SPEECH=j.speech||null;window.SPEECH_READY=()=>SPEECH;if(SPEECH){$("#mic").disabled=false;$("#mic").onclick=()=>listen(heard)}mode()}).catch(()=>{});
  $("#ask").onsubmit=e=>{e.preventDefault();const v=$("#q").value.trim();if(v&&!busy){$("#q").value="";go(v)}};
  s.examples.forEach(x=>{const b=el("button",x);b.onclick=()=>go(x,true);$("#ex").append(b)});
  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));$("#dash").hidden=b.dataset.v!=="dash";$("#clean").hidden=b.dataset.v==="dash"});

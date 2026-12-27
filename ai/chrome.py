@@ -43,14 +43,19 @@ class Chrome:
         self.call("Browser.close")
         self.proc.wait(10)
 
-    def page(self, url):
-        t = self.call("Target.createTarget", url=url)["targetId"]
-        return Page(self, self.call("Target.attachToTarget", targetId=t, flatten=True)["sessionId"])
+    def page(self, url, width=0):
+        """width：把畫面設成這個寬度再打開；小於 600 當成手機。"""
+        t = self.call("Target.createTarget", url="about:blank" if width else url)["targetId"]
+        p = Page(self, self.call("Target.attachToTarget", targetId=t, flatten=True)["sessionId"], t)
+        if width:
+            self.call("Emulation.setDeviceMetricsOverride", p.s, width=width, height=844 if width < 600 else 800, deviceScaleFactor=1, mobile=width < 600)
+            self.call("Page.navigate", p.s, url=url)
+        return p
 
 
 class Page:
-    def __init__(self, chrome, session):
-        self.c, self.s = chrome, session
+    def __init__(self, chrome, session, target):
+        self.c, self.s, self.t = chrome, session, target
 
     def js(self, code):
         r = self.c.call("Runtime.evaluate", self.s, expression=code, awaitPromise=True, returnByValue=True)
@@ -58,13 +63,19 @@ class Page:
             raise RuntimeError(r["exceptionDetails"]["exception"].get("description", r))
         return r["result"].get("value")
 
-    def shot(self):
-        return base64.b64decode(self.c.call("Page.captureScreenshot", self.s, format="png")["data"])
+    def shot(self, full=False):
+        """full：整頁由上到下（最多 6000 點高），不只第一個畫面。"""
+        size = {"x": 0, "y": 0, "width": self.js("innerWidth"), "height": min(6000, self.js("document.documentElement.scrollHeight")), "scale": 1}
+        more = {"captureBeyondViewport": True, "clip": size} if full else {}
+        return base64.b64decode(self.c.call("Page.captureScreenshot", self.s, format="png", **more)["data"])
 
-    def ready(self):
+    def close(self):
+        self.c.call("Target.closeTarget", targetId=self.t)
+
+    def ready(self, have="typeof go==='function'"):
         """等網頁的程式都跑完、知道有沒有 AI 模型與語音。"""
         for _ in range(100):
-            if self.js("document.readyState==='complete'&&typeof go==='function'"):
+            if self.js(f"document.readyState==='complete'&&{have}"):
                 return self.js("window.ready||0")
             time.sleep(0.1)
         raise RuntimeError("網頁沒有載入完成")
