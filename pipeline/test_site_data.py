@@ -28,6 +28,8 @@ class SiteDataTest(unittest.TestCase):
     def test_readme_numbers_match_the_data(self):
         text = (payables.ROOT / "README.md").read_text("utf-8")
         n, m = AP["count"], load_js(payables.ROOT / "site/recommend-data.js")["methods"]
+        fore = load_js(payables.ROOT / "site/forecast-data.js")
+        off, stock = fore["methods"], fore["stock"]
         for want in (
             f"**{n['inv_no_gr']} 筆先不要付",
             f"查出 {n['inv_no_gr']} 筆先別付",
@@ -37,6 +39,10 @@ class SiteDataTest(unittest.TestCase):
             f"有 {load_js(payables.ROOT / 'site/shop-data.js')['stats']['same_invoices']:,} 張發票被算了兩次",
             f"機器學習平均中 {m['model']['all']['hits']:.2f} 個，「再推他買過的」中 {m['again']['all']['hits']:.2f} 個",
             f"是 {m['model']['new']['hits']:.2f} 個比 {m['popular']['new']['hits']:.2f} 個",
+            f"「跟最近 30 天一樣」總共差 {off['last']['off']:.1f} 件，機器學習差 {off['model']['off']:.1f} 件",
+            f"多備兩成，只有 {stock['plus20']['enough']:.1f}% 的時候夠賣",
+            f"有 {stock['last']['enough']:.1f}% 的時候夠賣，但還是沒到我設定的九成",
+            f"從剩 {stock['plus20']['left']:.1f} 件變成剩 {stock['last']['left']:.1f} 件",
         ):
             self.assertIn(want, text, "README 的數字過期了")
 

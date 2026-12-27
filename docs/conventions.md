@@ -26,6 +26,7 @@ Python 3.12，套件版本鎖在 `uv.lock`｜最後檢視：2026-12-26
 | 本機伺服器 | 只接受本機網頁的請求 | 避免別的網站借用 | `ai/test_serve.py::test_rejects_other_sites_and_bad_input`、`ai/test_serve.py::test_other_sites_bad_types_and_long_recordings_are_refused` |
 | 錄音 | 只回文字，不存檔、不送出 | 聲音是個人資料 | `ai/test_serve.py::test_recording_becomes_text_only` |
 | 推薦的成績 | 訓練與特徵都不碰考試期間 | 偷看答案，成績就不算數 | `pipeline/test_recommend.py` |
+| 銷量預測的成績 | 特徵、簡單規則與訓練都不碰考試期間；預測哪些商品，先定好才看成績 | 同上；事後挑好猜的商品，成績會變好看 | `pipeline/test_forecast.py` |
 | 原始資料與產出 | 不進 git | 檔案大，也有授權問題 | `scripts/check.sh` |
 | 網頁程式的寫法 | 還沒定；現在一行塞太多 | 難讀也難比對差異 | no enforcer yet |
 | 網頁讀清單的欄位 | 還在用位置（第 12 欄），應該改用名稱 | 加一欄就可能讀錯 | no enforcer yet |

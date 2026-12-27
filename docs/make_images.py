@@ -178,6 +178,25 @@ def recommend(c):
     )
 
 
+def forecast(c):
+    r = js("forecast-data.js")
+    names = {"last": "跟最近 30 天一樣", "average": "最近三個 30 天的平均", "year": "跟去年同期一樣", "model": "機器學習"}
+    off = {k: r["methods"][k]["off"] for k in names}
+    rows = "".join(
+        f'<div class=row style="grid-template-columns:230px 1fr"><span>{t}</span><span><i class=bar style="width:{off[k] / max(off.values()) * 560:.0f}px;background:{"#257de0" if k == "model" else "#9aa1ab"}"></i><b>{off[k]:.1f} 件</b></span></div>'
+        for k, t in names.items()
+    )
+    stock = "".join(
+        f"<div class=c><div class=m>{t}</div><b class=n>{r['stock'][k]['enough']:.1f}% 夠賣</b><div class=m>每賣出 100 件，剩 {r['stock'][k]['left']:.1f} 件</div></div>"
+        for k, t in (("plus20", "最近 30 天的量，多備兩成"), (r["chosen"]["simple"], "最近 30 天的量，照以前的誤差多備"))
+    )
+    shot(
+        c,
+        "9-forecast.png",
+        f"<h2>每賣出 100 件，預測總共差幾件（越少越好）</h2>{rows}<h2 style='margin-top:22px'>要備多少才夠賣</h2><div class=g style='grid-template-columns:1fr 1fr'>{stock}</div><div class=m style='margin-top:12px'>用最後三個 30 天考，選做法時沒有用到。每個商品每 30 天算一次，共 {r['n']:,} 次。</div>",
+    )
+
+
 def dashboard(c, base):
     p = c.page(f"{base}/payables.html")
     c.call("Emulation.setDeviceMetricsOverride", p.s, width=1010, height=600, deviceScaleFactor=1.5, mobile=False)
@@ -260,6 +279,7 @@ def main():
         quality(c)
         speed(c)
         recommend(c)
+        forecast(c)
         dashboard(c, base)
         assistant(c)
         legacy()

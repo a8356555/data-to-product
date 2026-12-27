@@ -40,7 +40,7 @@ function understand(text){let s=text.replace(/[，。？！,?!、]/g," ").trim()
  const left=s.replace(/只看|幫我|請|給我|我想|想看|看一下|看看|列出|顯示|商品|產品|國家|淨?銷售額?|業績|營收|報表|數字|實際|賣得?|跟|和|與|去年|前一年|同期|相比|比較|比|為什麼|不一樣|對不上|差在哪|直接|加總|退貨|取消|金額|率|最多|最高|最好|排名|哪個|哪國|哪些|熱銷|暢銷|多少|幾|錢|的|是|有|在|了|呢|嗎|會|年|看|退/g,"").trim();
  if(left){if(hitP(left).size)f.product=left;else return{a:"ask",why:"我聽不懂「"+left+"」，沒有更動畫面。商品名稱是英文，例如 LUNCH BAG。你可以這樣問："}}
  return why?{a:"why",f}:cmp?{a:"compare",f}:refund?{a:t?"refund_top":"refund",f}:t?{a:"top",by:/國/.test(k)?"country":"product",f}:Object.keys(f).length?{a:"filter",f}:{a:"ask"}}
-const NO={profit:"算不出利潤：這份資料只有售價，沒有成本。",stock:"算不出庫存：這份資料沒有進貨和期初存量，只有賣出和報廢紀錄。",forecast:"這份資料只有過去的訂單，我沒有核准的預測算法。",customer:"這一頁不提供個別客戶的資料。",other:"這一頁做不到這件事，沒有更動畫面。"};
+const NO={profit:"算不出利潤：這份資料只有售價，沒有成本。",stock:"算不出庫存：這份資料沒有進貨和期初存量，只有賣出和報廢紀錄。",forecast:"我不回答未來會賣多少。「資料怎麼整理的」那一頁有拿過去資料驗證的預測成績。",customer:"這一頁不提供個別客戶的資料。",other:"這一頁做不到這件事，沒有更動畫面。"};
 // 執行已登記的動作。所有數字都在這裡算
 function run(u){mark=null;const f=u.f||{};
  if(u.a==="refuse")return say(NO[u.topic]||NO.other,"沒有更動畫面");
@@ -63,6 +63,18 @@ function run(u){mark=null;const f=u.f||{};
  card("下個月會買什麼：模型有沒有比簡單規則好","對每位客戶推薦 "+R.top+" 個商品，看接下來 "+R.days+" 天真的買了幾個。用最後三個月考，訓練時沒有用到這三個月。只算那個月有來買、以前也買過的客戶。\n模型比「再推他買過的」平均多中 "+g.vs_simple+" 個（95% 誤差範圍 "+g.vs_simple_95.join(" 到 ")+"），新商品比「推熱門的」多中 "+W.vs_simple+" 個（"+W.vs_simple_95.join(" 到 ")+"）。差距不大，值不值得多維護一個模型，要看多賣一個賺多少。",
   [["做法","10 個裡平均買了幾個","只算他沒買過的商品"],["推最近最熱門的",h("popular","all"),h("popular","new")],["再推他買過的",h("again","all"),h("again","new")],["推跟他買過的相似的",h("similar","all"),h("similar","new")],["機器學習排序",h("model","all"),h("model","new")]]);
  card("實際推薦長這樣","隨機抽 "+R.examples.length+" 位客戶，不是挑好看的。✓ 是接下來 "+R.days+" 天真的買了。",[["客戶","推薦的 "+R.top+" 個"],...R.examples.map(x=>["來過 "+x.visits+" 天，買過 "+x.kinds+" 種",x.top.map(([n,old,hit])=>(hit?"✓ ":"")+n+(old?"":"（新的）")).join("、")])]);
+ {const X=FORE,G=X.methods,T=X.stock,b=X.chosen.simple,NAME={last:"跟最近 30 天一樣",average:"最近三個 30 天的平均",year:"跟去年同期一樣",model:"機器學習"},f1=v=>v.toFixed(1),lean=v=>(v<0?"少猜 ":"多猜 ")+f1(Math.abs(v))+" 件";
+  card("接下來 30 天會賣幾件：模型有沒有比簡單規則準","這次沒有，先用簡單規則就好。這是拿過去的資料回頭驗證，不是未來的預測。用最後三個 30 天考（"+X.windows[0][0]+" 到 "+X.windows[2][1]+"），選做法時沒有用到。\n每賣出 100 件，「"+NAME[b]+"」總共差 "+f1(G[b].off)+" 件，機器學習差 "+f1(G.model.off)+" 件。機器學習減簡單規則是 "+f1(X.vs_simple)+" 件（95% 誤差範圍 "+X.vs_simple_95.map(f1).join(" 到 ")+"）。\n只算最近三個 30 天裡至少兩個有賣出的商品，佔全部賣出件數的 "+f1(X.covered)+"%。",
+   [["做法","每賣出 100 件，差幾件","總數偏多還是偏少","三個 30 天分開看"],...Object.keys(NAME).map(k=>[NAME[k],f1(G[k].off),lean(G[k].bias),G[k].off_by_window.map(f1).join("、")])]);
+  card("要備多少貨才夠賣","照以前猜錯多少來決定多備多少，目標是九成的時候夠賣。沒有算到貨要等幾天、進貨成本和保存期限，因為資料裡沒有。",
+   [["備貨方式","夠賣的比例","每賣出 100 件，剩幾件","每賣出 100 件，少幾件"],...[["最近 30 天，多備兩成",T.plus20],["「"+NAME[b]+"」，照以前的誤差多備",T[b]],["機器學習，照以前的誤差多備",T.model]].map(([n,t])=>[n,f1(t.enough)+"%",f1(t.left),f1(t.short)])]);
+  const box=el("div"),pick=el("input"),list=el("datalist"),out=el("div"),chart=el("div"),label=r=>r.code+" "+r.name;pick.id="fpick";out.id="fout";chart.id="fchart";list.id="flist";pick.style.maxWidth="100%";pick.style.width="420px";pick.setAttribute("list","flist");pick.setAttribute("aria-label","選商品");
+  list.append(...X.rows.map(r=>new Option("",label(r))));box.append(pick,list,chart,out);
+  card("選一個商品來看","站在 "+X.windows[2][0]+" 往前看，猜之後 30 天。灰色是當時已經知道的，藍色是後來真的賣出的。可以打貨號或英文名稱，一開始顯示的是前 90 天賣最多的。",null,box);
+  const show=r=>{columns("#fchart",[...r.past.map((v,i)=>({k:X.starts[i].slice(5).replace("-","/")+" 起",v,tip:num(v)+" 件（"+X.starts[i]+" 起 30 天）",dim:true})),{k:"後來",v:r.real,tip:num(r.real)+" 件"}],num);
+   const t=el("table");[["做法","當時會猜幾件","建議備幾件","後來賣幾件","結果"],...[[NAME[b],r[b]],["機器學習",r.model]].map(([n,[g,s]])=>[n,num(g),num(s),num(r.real),s>=r.real?"夠賣，剩 "+num(s-r.real)+" 件":"不夠，少 "+num(r.real-s)+" 件"])].forEach((x,i)=>{const w=el("tr");x.forEach(v=>w.append(el(i?"td":"th",v)));t.append(w)});out.replaceChildren(t)};
+  pick.onchange=()=>{const q=pick.value.trim().toUpperCase(),r=q&&(X.rows.find(r=>label(r).toUpperCase()===q||r.code===q)||X.rows.find(r=>label(r).toUpperCase().includes(q)));if(r){pick.value=label(r);show(r)}else{$("#fchart").replaceChildren();out.replaceChildren(el("p","找不到「"+pick.value+"」。可能是沒有這個商品，或是賣得太少、沒有列入預測。","note"))}};
+  pick.value=label(X.rows[0]);show(X.rows[0])}
  card("這份資料不能回答什麼","沒有成本，所以算不出利潤。沒有進貨和期初庫存，所以算不出存貨。沒有金流入帳紀錄，所以不能核對平台撥款。")}
 const YEARS=[...new Set(D.months.map(m=>m.slice(0,4)))];
 select("year",YEARS,"全部年份",F,draw);select("month",["1","2","3","4","5","6","7","8","9","10","11","12"],"全部月份",F,draw,x=>x+" 月");select("country",D.places,"全部國家",F,draw);

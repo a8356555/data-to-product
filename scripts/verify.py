@@ -95,6 +95,17 @@ class Run:
             raise AssertionError(f"最多差 {worst}")
         return f"{n:,} 種組合"
 
+    def forecast(self):
+        """網店：每個商品都選得到，畫面上的預測、備貨量與實際件數等於資料檔。"""
+        rows = load_js(ROOT / "site/forecast-data.js")["rows"]
+        p = self.open("shop")
+        got = p.js(
+            "FORE.rows.map(r=>{const i=document.querySelector('#fpick');i.value=r.code;i.onchange();return [i.value,...[...document.querySelectorAll('#fout tr')].slice(1).map(t=>[...t.cells].slice(1,4).map(c=>Number(c.textContent.replaceAll(',',''))))]})"
+        )
+        for r, x in zip(rows, got, strict=True):
+            expect(x, [f"{r['code']} {r['name']}", [*r["last"], r["real"]], [*r["model"], r["real"]]], r["code"])
+        return f"{len(rows):,} 個商品"
+
     def assistant(self):
         """AI 助理接頭：真的啟動，問總覽，筆數跟網頁資料一樣。"""
         ap = load_js(payables.OUT)
@@ -142,7 +153,7 @@ def doctor(sound):
         bad.append("找不到 google-chrome，請先安裝 Chrome")
     bad += [
         f"缺少 {f}，請先跑產生它的程式（見 docs/technical.md）"
-        for f in ("payables-data.js", "payables-events.js", "shop-data.js", "recommend-data.js", "border-data.js")
+        for f in ("payables-data.js", "payables-events.js", "shop-data.js", "recommend-data.js", "forecast-data.js", "border-data.js")
         if not (ROOT / "site" / f).exists()
     ]
     if sound and not Path(sound).exists():
@@ -177,7 +188,7 @@ def main():
         c = Chrome(profile, *flags)
         try:
             run = Run(c, f"http://127.0.0.1:{s.server_address[1]}")
-            todo = [run.pages, run.letters, run.numbers, run.bridge, run.assistant]
+            todo = [run.pages, run.letters, run.numbers, run.bridge, run.forecast, run.assistant]
             for f, args in [(f, ()) for f in todo] + ([(run.voice, (a.sound[1],))] if a.sound else []):
                 try:
                     lines.append(f"- 通過｜{f.__doc__}（{f(*args)}）")
