@@ -163,6 +163,8 @@ class Run:
                 expect(p.js("JSON.stringify(F)"), before, "付款的要求改了畫面")
                 p.js("go('第一筆寫詢問信',true)")
             fits(p, name)
+            if p.js("document.querySelector('.left').offsetWidth") < PHONE - 40:
+                raise AssertionError(f"{name} 的主要內容在 {PHONE}px 寬時被擠到看不見")
             p.js("document.querySelector('[data-v=clean]').click()")
             fits(p, name + "「資料怎麼整理的」")
             p.close()
@@ -252,7 +254,7 @@ def main():
             for name in ("index", *PAGES):  # 線上版：手機與電腦寬度，整頁
                 for width in (PHONE, DESKTOP):
                     p = c.page(f"{run.web}{name}.html", width)
-                    p.ready("!!window.HOME" if name == "index" else "typeof go==='function'")
+                    p.ready("location.protocol==='http:'")  # 壞掉的頁面也照樣截圖，上面的檢查已經記下失敗
                     shots.append(f"online-{name}-{width}.png")
                     (out / shots[-1]).write_bytes(p.shot(full=True))
                     p.close()
