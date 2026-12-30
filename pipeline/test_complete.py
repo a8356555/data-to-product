@@ -1,7 +1,7 @@
 """檔案有沒有更新、有沒有缺的檢查。python3 -m unittest discover -s pipeline"""
 
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import complete
@@ -30,10 +30,16 @@ class CompleteTest(unittest.TestCase):
         self.assertEqual(found["幾天沒更新"], 6)
         self.assertEqual(found["中間缺的日期"], [date(2026, 3, 2), date(2026, 3, 3)])
 
-    def test_a_date_that_cannot_be_read_is_listed(self):
-        found = complete.check(rows("2026-03-09", "3/8", "", None), "d", TODAY)
-        self.assertEqual(found["日期讀不懂"], rows("3/8", "", None))
+    def test_a_date_that_cannot_be_right_is_listed(self):
+        found = complete.check(rows("2026-03-09", "3/8", "", None, "2206-03-05"), "d", TODAY)
+        self.assertEqual(found["日期要問人"], rows("3/8", "", None, "2206-03-05"))
         self.assertEqual(found["最新一筆"], date(2026, 3, 9))
+        self.assertEqual(found["中間缺的日期"], [])
+
+    def test_a_date_with_a_time_counts_as_its_day(self):
+        days = rows("2026-03-07 14:30:00", "2026-03-08T09:00:00", datetime(2026, 3, 9, 23, 59), date(2026, 3, 10))
+        found = complete.check(days, "d", TODAY)
+        self.assertEqual((found["最新一筆"], found["中間缺的日期"], found["日期要問人"]), (TODAY, [], []))
 
     def test_a_file_without_rows_has_no_latest_day(self):
         found = complete.check([], "d", TODAY, stated=5)

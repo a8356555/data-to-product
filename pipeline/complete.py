@@ -3,7 +3,7 @@
 只列出來，不判斷對錯：週末沒有訂單是正常的，幾天沒更新算太久也要先跟客戶講好。
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from merge import text
 
@@ -13,18 +13,22 @@ def check(rows, field, today, stated=None):
     days, ask = set(), []
     for r in rows:
         try:
-            days.add(date.fromisoformat(text(r[field])))
+            day = datetime.fromisoformat(text(r[field])).date()  # 有沒有帶時間都收，Excel 讀出來的會帶
         except ValueError:
+            day = None
+        if day and day <= today:
+            days.add(day)
+        else:
             ask.append(r)
     first, last = min(days, default=None), max(days, default=None)
-    span = (last - first).days if first and last else 0
+    span = (last - first).days if first else 0
     return {
         "最新一筆": last,
         "幾天沒更新": (today - last).days if last else None,
         "中間缺的日期": [d for n in range(span) if first and (d := first + timedelta(n)) not in days],
         "還少幾筆": None if stated is None else stated - len(rows),
         "可能沒抓完": stated is None and len(rows) > 0 and len(rows) % 1000 == 0,
-        "日期讀不懂": ask,
+        "日期要問人": ask,  # 讀不懂，或在今天之後
     }
 
 
@@ -49,19 +53,23 @@ def missing_day():
 
 
 def cut_off():
-    """系統一次最多給 1,000 筆，其實有 1,240 筆。回傳 (拿到幾筆, 還少幾筆)。"""
+    """來源說有 1,240 筆，但一次最多只給 1,000 筆。回傳 (拿到幾筆, 還少幾筆)。"""
     rows = [{"日期": "2026-03-01", "金額": 1}] * 1240
     got = rows[:1000]
     return len(got), check(got, "日期", date(2026, 3, 1), stated=len(rows))["還少幾筆"]
+
+
+def show(day):
+    return f"{day.month} 月 {day.day} 日"
 
 
 def table():
     """README 那張表的前 3 列：(狀況, 直接做, 核對過)。"""
     a, b, c = not_updated(), missing_day(), cut_off()
     return [
-        ("收到的檔案其實很久沒更新", f"總額 {a[0]:,} 元，沒有任何提醒", f"列出最新一筆是 {a[1]:%-m 月 %-d 日}，已經 {a[2]} 天"),
-        ("每天都有銷售的店，檔案中間少一天", f"總額 {b[0]:,} 元，沒有任何提醒", f"列出缺 {'、'.join(f'{d:%-m 月 %-d 日}' for d in b[1])}"),
-        ("系統一次最多給 1,000 筆，其實有 1,240 筆", f"只算到 {c[0]:,} 筆", f"列出還少 {c[1]} 筆"),
+        ("收到的檔案其實很久沒更新", f"總額 {a[0]:,} 元，沒有任何提醒", f"列出最新一筆是 {show(a[1])}，已經 {a[2]} 天"),
+        ("每天都有銷售的店，檔案中間少一天", f"總額 {b[0]:,} 元，沒有任何提醒", f"列出缺 {'、'.join(map(show, b[1]))}"),
+        ("來源說有 1,240 筆，但一次最多只給 1,000 筆", f"只算到 {c[0]:,} 筆", f"列出還少 {c[1]} 筆"),
     ]
 
 
