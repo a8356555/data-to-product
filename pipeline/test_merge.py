@@ -9,10 +9,10 @@ import merge
 class ExamplesTest(unittest.TestCase):
     def test_direct_and_checked_results(self):
         self.assertEqual(merge.shipped_twice(), (4000, 3000))
-        self.assertEqual(merge.lost_zeros(), (4, 1))
+        self.assertEqual(merge.lost_zeros(), (4, 1, 3))
         self.assertEqual(merge.poorer_row(), (1, 3))
         self.assertEqual(merge.new_category(), (4200, 5000, 800))
-        self.assertEqual(merge.two_numbers(), (200, 80, 1))
+        self.assertEqual(merge.two_numbers(), (180, 80, 1))
 
     def test_readme_numbers_match_the_examples(self):
         readme = (Path(__file__).resolve().parent.parent / "README.md").read_text("utf-8")
@@ -30,19 +30,24 @@ class JoinTest(unittest.TestCase):
             merge.join([{"k": "A1", "金額": 1}], [{"k": "A1", "金額": 2}], "k")
 
     def test_rows_stay_and_both_sides_are_listed(self):
-        rows, no_match, unused = merge.join([{"k": "1", "a": 1}, {"k": "2", "a": 2}], [{"k": "2", "b": 5}, {"k": "3", "b": 6}], "k")
+        rows, no_match, unused, zeros = merge.join([{"k": "1", "a": 1}, {"k": "2", "a": 2}], [{"k": "2", "b": 5}, {"k": "3", "b": 6}], "k")
         self.assertEqual(rows, [{"k": "1", "a": 1}, {"k": "2", "a": 2, "b": 5}])
-        self.assertEqual((no_match, unused), (["1"], ["3"]))
+        self.assertEqual((no_match, unused, zeros), (["1"], ["3"], []))
 
     def test_blank_numbers_never_match(self):
-        rows, no_match, _ = merge.join([{"k": ""}, {"k": None}], [{"k": "", "b": 1}, {"k": " ", "b": 2}], "k")
-        self.assertEqual((rows, no_match), ([{"k": ""}, {"k": None}], ["", ""]))
+        rows, no_match, unused, _ = merge.join([{"k": ""}, {"k": None}], [{"k": "", "b": 1}, {"k": " ", "b": 2}], "k")
+        self.assertEqual((rows, no_match, unused), ([{"k": ""}, {"k": None}], ["", ""], ["", ""]))
 
     def test_leading_zeros_match_only_when_there_is_one_choice(self):
         self.assertEqual(merge.pair(["007", "12"], [7, 12]), {"007": "7", "12": "12"})
         self.assertEqual(merge.pair(["007", "07"], [7]), {})  # 兩個都像，不猜
         self.assertEqual(merge.pair(["007", "7"], [7]), {"7": "7"})  # 7 已經有人對到了
         self.assertEqual(merge.pair(["0070"], [7]), {})
+
+    def test_matches_that_only_differ_by_zeros_are_listed(self):
+        rows, no_match, unused, zeros = merge.join([{"k": "0123"}, {"k": "5"}], [{"k": 123, "b": 1}, {"k": 5, "b": 2}], "k")
+        self.assertEqual([r["b"] for r in rows], [1, 2])
+        self.assertEqual((no_match, unused, zeros), ([], [], [("0123", "123")]))
 
 
 class CleanTest(unittest.TestCase):

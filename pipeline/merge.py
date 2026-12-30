@@ -1,6 +1,6 @@
 """合併或整理表格時常見的 5 種算錯，和事先擋下來的做法。例子是自編的。python3 pipeline/merge.py
 
-原則只有一條：每合併或整理一次，就核對筆數和總額。對不上就停下來，或列出是哪幾筆，不猜。
+編號重複就停下來。對不到的、只差開頭的 0 才對上的、讀不懂的，都列出是哪幾筆。
 """
 
 import re
@@ -26,7 +26,10 @@ def pair(left, right):
 
 
 def join(rows, other, key):
-    """把 other 的欄位接到 rows 後面，列數一定不變。回傳 (合併後, rows 裡對不到的編號, other 裡沒用到的編號)。"""
+    """把 other 的欄位接到 rows 後面，列數一定不變。
+
+    回傳 (合併後, rows 裡對不到的編號, other 裡沒用到的編號, 只差開頭的 0 才對上的 [(rows 的, other 的)])。
+    """
     count = Counter(text(o[key]) for o in other)
     if repeated := [k for k, n in count.items() if k and n > 1]:
         raise ValueError(f"「{key}」重複：{'、'.join(repeated)}。直接合併會把同一列算好幾次，先用 add_up 加總成一列")
@@ -34,7 +37,10 @@ def join(rows, other, key):
         raise ValueError(f"兩張表都有「{'、'.join(sorted(same))}」，合併後會蓋掉其中一個，先改欄位名稱")
     by, pairs = {text(o[key]): o for o in other}, pair((r[key] for r in rows), count)
     out = [(by[pairs[k]] if (k := text(r[key])) in pairs else {}) | r for r in rows]
-    return out, [text(r[key]) for r in rows if text(r[key]) not in pairs], [k for k in by if k not in pairs.values()]
+    no_match = [k for r in rows if (k := text(r[key])) not in pairs]
+    used = set(pairs.values())
+    unused = [k for o in other if (k := text(o[key])) not in used]
+    return out, no_match, unused, sorted((a, b) for a, b in pairs.items() if a != b)
 
 
 def add_up(rows, key, field):
@@ -86,17 +92,17 @@ def shipped_twice():
     orders = [{"訂單": k, "金額": 1000} for k in ("A1", "A2", "A3")]
     shipped = [{"訂單": k, "出貨": n} for k, n in (("A1", 5), ("A2", 3), ("A2", 2), ("A3", 5))]
     direct = sum(o["金額"] for o in orders for s in shipped if o["訂單"] == s["訂單"])
-    rows, _, _ = join(orders, add_up(shipped, "訂單", "出貨"), "訂單")
+    rows, *_ = join(orders, add_up(shipped, "訂單", "出貨"), "訂單")
     return direct, sum(r["金額"] for r in rows)
 
 
 def lost_zeros():
-    """Excel 把編號開頭的 0 吃掉。回傳沒付款的張數 (直接比對, 核對過)。"""
+    """Excel 把編號開頭的 0 吃掉。回傳沒付款的張數 (直接比對, 核對過, 要確認的張數)。"""
     orders = [{"訂單": k} for k in ("00123", "00456", "00789", "00800")]
     paid = [{"訂單": k, "付款日": "2026-03-05"} for k in (123, 456, 789)]
     direct = [o for o in orders if o["訂單"] not in {p["訂單"] for p in paid}]
-    _, unpaid, _ = join(orders, paid, "訂單")
-    return len(direct), len(unpaid)
+    _, unpaid, _, zeros = join(orders, paid, "訂單")
+    return len(direct), len(unpaid), len(zeros)
 
 
 def poorer_row():
@@ -117,9 +123,9 @@ def new_category():
 
 
 def two_numbers():
-    """數量欄寫「100/20」，意思是訂 100、到 20。回傳件數 (看到數字就加, 核對過, 要問人的列數)。"""
+    """數量欄寫「100/20」，意思是訂 100、到 20。回傳件數 (只讀開頭的數字, 核對過, 要問人的列數)。"""
     rows = [{"數量": s} for s in ("50", "30", "100/20")]
-    direct = sum(int(n) for r in rows for n in re.findall(r"\d+", r["數量"]))
+    direct = sum(int(re.split(r"\D", r["數量"])[0]) for r in rows)
     good, ask = numbers(rows, "數量")
     return direct, sum(r["數量"] for r in good), len(ask)
 
@@ -128,11 +134,11 @@ def table():
     """README 那張表的內容：(狀況, 直接做, 核對過)。"""
     a, b, c, d, e = shipped_twice(), lost_zeros(), poorer_row(), new_category(), two_numbers()
     return [
-        ("一張訂單分兩次出貨，合併後訂單金額多算一次", f"{a[0]:,} 元", f"{a[1]:,} 元"),
-        ("Excel 把編號開頭的 0 吃掉，00123 變成 123", f"{b[0]} 張都顯示沒付款", f"只有 {b[1]} 張沒付款"),
-        ("同一位客戶有兩列，刪掉重複時留到沒有電話的那列", f"3 位客戶剩 {c[0]} 支電話", f"{c[1]} 支都在"),
-        ("出現新的商品分類，報表沒有地方放", f"總額 {d[0]:,} 元", f"總額 {d[1]:,} 元，其中 {d[2]:,} 元列在「{OTHER}」"),
-        ("數量欄寫「100/20」（訂 100、到 20）", f"加成 {e[0]} 件", f"先算 {e[1]:.0f} 件，另外 {e[2]} 筆列出來問人"),
+        ("3 張訂單各 1,000 元，其中一張分兩次出貨，合併後多算一次", f"{a[0]:,} 元", f"{a[1]:,} 元"),
+        ("Excel 把編號開頭的 0 吃掉，00123 變成 123", f"{b[0]} 張都顯示沒付款", f"只有 {b[1]} 張沒付款，補 0 才對上的 {b[2]} 張列出來確認"),
+        ("同一位客戶有兩列，刪掉重複時剛好留下沒有電話的那列", f"3 位客戶剩 {c[0]} 支電話", f"{c[1]} 支都在"),
+        ("出現新的商品分類，它的金額沒算進總額", f"總額 {d[0]:,} 元", f"總額 {d[1]:,} 元，其中 {d[2]:,} 元列在「{OTHER}」"),
+        ("數量欄寫「100/20」（訂 100、到 20）", f"只讀到 100，算成 {e[0]} 件", f"先算 {e[1]:.0f} 件，另外 {e[2]} 筆列出來問人"),
     ]
 
 
