@@ -32,7 +32,7 @@ def join(rows, other, key):
     """
     count = Counter(text(o[key]) for o in other)
     if repeated := [k for k, n in count.items() if k and n > 1]:
-        raise ValueError(f"「{key}」重複：{'、'.join(repeated)}。直接合併會把同一列算好幾次，先用 add_up 加總成一列")
+        raise ValueError(f"「{key}」重複：{'、'.join(repeated)}。直接合併會把同一列算好幾次。是同一個對象就先用 add_up 加總成一列；不同對象剛好同號，就先在編號前加上來源")
     if same := {f for r in rows for f in r} & {f for o in other for f in o} - {key}:
         raise ValueError(f"兩張表都有「{'、'.join(sorted(same))}」，合併後會蓋掉其中一個，先改欄位名稱")
     by, pairs = {text(o[key]): o for o in other}, pair((r[key] for r in rows), count)

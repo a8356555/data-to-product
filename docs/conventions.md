@@ -11,7 +11,7 @@ Python 3.12，套件版本鎖在 `uv.lock`｜最後檢視：2026-12-27
 | 核對規則與信件文字 | 只寫在 `pipeline/`，網頁與 AI 助理從資料檔讀 | 寫兩份就會有一份忘記改 | `pipeline/test_rules.py::test_fixed_rules_live_in_one_place` |
 | 網頁資料檔 | 改規則後重跑，資料要跟程式一致 | 不然畫面是舊的 | `pipeline/test_site_data.py` |
 | 網頁跟 AI 助理的答案 | 同一筆，兩邊一字不差 | 兩種語言各算一次，最容易不同 | `scripts/verify.py::letters` |
-| README 的數字 | 取自資料檔 | 手打的數字會過期 | `pipeline/test_site_data.py::test_readme_numbers_match_the_data`、`pipeline/test_merge.py::test_readme_numbers_match_the_examples` |
+| README 的數字 | 取自資料檔 | 手打的數字會過期 | `pipeline/test_site_data.py::test_readme_numbers_match_the_data`、`pipeline/test_merge.py::test_readme_numbers_match_the_examples`、`pipeline/test_complete.py::test_readme_numbers_match_the_examples` |
 | 金額 | 有另一份單據印證才顯示 | 這份資料的收貨金額常是整張訂單的 | `pipeline/test_rules.py::test_amount_is_shown_only_when_another_document_agrees` |
 | 讀不懂的資料 | 停下來並說明原因，用 `raise`，不用 `assert` | `assert` 在加速模式會被略過 | `pyproject.toml`（S101）、`pipeline/test_fast.py` |
 | 下載 | `fast.fetch` 或 `fast.download` | 先檢查格式，錯誤頁不會被當成資料 | `pyproject.toml`（TID251）、`pipeline/test_rules.py::test_wrong_file_is_not_kept` |
